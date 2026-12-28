@@ -22,10 +22,7 @@ local function mottoCard(data, uiState, actions)
         border = "outline_variant/0.25",
         borderWidth = 1,
     }, {
-        ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "sparkles", size = 15, color = "primary" }),
-            ui.label({ text = tr("manage.motto_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
-        }),
+        ui.label({ text = tr("manage.motto_title"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
         ui.label({
             text = tr("manage.motto_hint"),
             fontSize = 11,
@@ -70,6 +67,28 @@ local function mottoCard(data, uiState, actions)
                 checked = data.showSubtasksOnBoard == true,
                 onChange = function(val)
                     actions.setShowSubtasksOnBoard(val == "true")
+                end,
+            }),
+        }),
+        ui.row({ gap = 8, align = "center" }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({
+                    text = tr("manage.show_bar_count_label", "Show task count in bar"),
+                    fontSize = 12,
+                    fontWeight = "medium",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = tr("manage.show_bar_count_hint", "Display doing and daily counts next to the bar icon."),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                    maxWidth = 360,
+                }),
+            }),
+            ui.toggle({
+                checked = data.showBarCount ~= false,
+                onChange = function(val)
+                    actions.setShowBarCount(val == "true")
                 end,
             }),
         }),
@@ -145,10 +164,7 @@ local function tagsCard(data, uiState, actions)
         border = "outline_variant/0.25",
         borderWidth = 1,
     }, {
-        ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "tag", size = 15, color = "primary" }),
-            ui.label({ text = tr("manage.tags_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
-        }),
+        ui.label({ text = tr("manage.tags_title"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
         ui.row({ gap = 6, align = "center" }, {
             ui.input({
                 key = "new-tag-name-" .. tostring(uiState.manageRev),
@@ -175,10 +191,7 @@ end
 
 local function backupCard(uiState, actions)
     local nodes = {
-        ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "file-export", size = 15, color = "primary" }),
-            ui.label({ text = tr("manage.backup_heading", "Backup & Restore"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
-        }),
+        ui.label({ text = tr("manage.backup_heading", "Backup & Restore"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
         ui.label({
             text = tr("manage.backup_desc", "Save or restore your tasks, habits, and history locally. A safety copy is saved before importing."),
             fontSize = 11,
@@ -263,10 +276,7 @@ local function resetCard(uiState, actions)
         border = "outline_variant/0.25",
         borderWidth = 1,
     }, {
-        ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "alert-triangle", size = 15, color = "error" }),
-            ui.label({ text = tr("manage.reset_heading", "Reset All Data"), fontSize = 13, fontWeight = "bold", color = "error" }),
-        }),
+        ui.label({ text = tr("manage.reset_heading", "Reset All Data"), fontSize = 13, fontWeight = "bold", color = "error" }),
         ui.label({
             text = tr("manage.reset_confirm_hint", "Type \"Reset All Data\" below to clear all tasks, habits, and heatmap history."),
             fontSize = 11,

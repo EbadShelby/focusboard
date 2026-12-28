@@ -28,7 +28,8 @@ local function refreshFromSummary(summary)
         return
     end
 
-    local mode = noctalia.getConfig("bar_display") or "counts"
+    local showCount = summary.showBarCount ~= false
+    local mode = showCount and (noctalia.getConfig("bar_display") or "counts") or "icon"
     local doing = summary.doingCount or 0
     local dDone = summary.dailyDone or 0
     local dTotal = summary.dailyTotal or 0

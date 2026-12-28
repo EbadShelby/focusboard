@@ -297,6 +297,7 @@ function Model.newState()
         lastDate = today,
         motto = "",
         showSubtasksOnBoard = false,
+        showBarCount = true,
         tags = {
             { id = "tag_work", name = "WORK" },
             { id = "tag_personal", name = "PERSONAL" },
@@ -344,6 +345,10 @@ function Model.ensureSchema(raw)
     end
     if type(st.showSubtasksOnBoard) ~= "boolean" then
         st.showSubtasksOnBoard = false
+        migrated = true
+    end
+    if type(st.showBarCount) ~= "boolean" then
+        st.showBarCount = true
         migrated = true
     end
 

@@ -109,6 +109,8 @@
     "motto_input_placeholder": "Board title or motto...",
     "show_subtasks_label": "Show subtasks on board",
     "show_subtasks_hint": "Expand checkable subtasks directly under tasks in TODO and DOING.",
+    "show_bar_count_label": "Show task count in bar",
+    "show_bar_count_hint": "Display doing and daily counts next to the bar icon.",
     "tags_title": "Category Tags",
     "tag_input_placeholder": "New tag name...",
     "cycle_color_hint": "Click tag to cycle color",

@@ -74,6 +74,7 @@ function Storage.publishSummary(state)
         topTitle = Model.topDoingTitle(state),
         streak = hm.currentStreak or 0,
         todayCount = todayCount,
+        showBarCount = state.showBarCount ~= false,
     })
     noctalia.state.set("rev", state.rev or 1)
 end

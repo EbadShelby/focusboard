@@ -656,6 +656,12 @@ function actions.setShowSubtasksOnBoard(enabled)
     render()
 end
 
+function actions.setShowBarCount(enabled)
+    data.showBarCount = (enabled == true)
+    persist()
+    render()
+end
+
 function actions.setNewTagName(text)
     uiState.newTagName = text or ""
 end
