@@ -18,6 +18,7 @@ local closeButton = true
 local notesDirty = false
 local idleTicks = 0
 local lastOpenTabTs = 0
+local lastMinuteTick = ""
 
 local uiState = {
     activeTab = "board", -- "board" | "daily"
@@ -29,6 +30,9 @@ local uiState = {
     revealCardId = nil,
     revealSubtaskId = nil,
     detailMode = "preview", -- "preview" | "edit"
+    timerEditorOpen = false,
+    timerRev = 1,
+    timerDraft = nil,
 
     -- Daily & Heatmap state
     habitFormOpen = false,
@@ -243,6 +247,8 @@ function actions.openCard(cardId)
         uiState.manageOpen = false
         uiState.editing = nil
         uiState.detailMode = "preview"
+        uiState.timerEditorOpen = false
+        uiState.timerDraft = nil
         uiState.revealSubtaskId = nil
         render()
     end
@@ -252,6 +258,8 @@ function actions.closeCard()
     flushNotes()
     uiState.openCardId = nil
     uiState.editing = nil
+    uiState.timerEditorOpen = false
+    uiState.timerDraft = nil
     render()
 end
 
@@ -336,6 +344,167 @@ function actions.saveCardNotes(cardId, text)
     Model.setCardNotes(data, cardId, text)
     persist()
     uiState.detailMode = "preview"
+    render()
+end
+
+-- Countdown / target date-time picker actions
+local function draftFromTimestamp(ts)
+    local t = os.date("*t", ts)
+    local h12 = t.hour % 12
+    if h12 == 0 then
+        h12 = 12
+    end
+    return {
+        year = t.year,
+        month = t.month,
+        day = t.day,
+        hour12 = h12,
+        minuteText = string.format("%02d", t.min),
+        isPm = t.hour >= 12,
+    }
+end
+
+function actions.computeTimerDraftTs()
+    local d = uiState.timerDraft
+    if type(d) ~= "table" then
+        return nil
+    end
+    local year = tonumber(d.year) or tonumber(os.date("%Y")) or 2026
+    local month = math.max(1, math.min(12, tonumber(d.month) or 1))
+    local maxDay = Model.daysInMonth(year, month)
+    local day = math.max(1, math.min(maxDay, tonumber(d.day) or 1))
+    local h12 = math.max(1, math.min(12, tonumber(d.hour12) or 12))
+    local hour24 = (h12 % 12) + (d.isPm and 12 or 0)
+    local minNum = tonumber(d.minuteText) or 0
+    minNum = math.max(0, math.min(59, math.floor(minNum)))
+    return Model.localTimeToEpoch({
+        year = year,
+        month = month,
+        day = day,
+        hour = hour24,
+        min = minNum,
+        sec = 0,
+    })
+end
+
+function actions.openTimerEditor(cardId)
+    local card = Model.getCard(data, cardId)
+    if not card then
+        return
+    end
+    local baseTs = (type(card.dueAt) == "number" and card.dueAt > 0) and card.dueAt or (Model.nowSec() + 3600)
+    uiState.timerDraft = draftFromTimestamp(baseTs)
+    uiState.timerEditorOpen = true
+    uiState.timerRev += 1
+    render()
+end
+
+function actions.closeTimerEditor()
+    uiState.timerEditorOpen = false
+    uiState.timerDraft = nil
+    render()
+end
+
+function actions.setTimerMonth(pos)
+    if not uiState.timerDraft then return end
+    local m = math.max(1, math.min(12, (tonumber(pos) or 0) + 1))
+    uiState.timerDraft.month = m
+    local maxDay = Model.daysInMonth(uiState.timerDraft.year, m)
+    if uiState.timerDraft.day > maxDay then
+        uiState.timerDraft.day = maxDay
+    end
+    render()
+end
+
+function actions.setTimerDay(pos)
+    if not uiState.timerDraft then return end
+    local maxDay = Model.daysInMonth(uiState.timerDraft.year, uiState.timerDraft.month)
+    uiState.timerDraft.day = math.max(1, math.min(maxDay, (tonumber(pos) or 0) + 1))
+    render()
+end
+
+function actions.setTimerYear(pos)
+    if not uiState.timerDraft then return end
+    local baseYear = tonumber(os.date("%Y")) or 2026
+    local y = baseYear + math.max(0, math.min(3, tonumber(pos) or 0))
+    uiState.timerDraft.year = y
+    local maxDay = Model.daysInMonth(y, uiState.timerDraft.month)
+    if uiState.timerDraft.day > maxDay then
+        uiState.timerDraft.day = maxDay
+    end
+    render()
+end
+
+function actions.setTimerHour(pos)
+    if not uiState.timerDraft then return end
+    uiState.timerDraft.hour12 = math.max(1, math.min(12, (tonumber(pos) or 0) + 1))
+    render()
+end
+
+function actions.setTimerMinute(text)
+    if not uiState.timerDraft then return end
+    local digits = string.gsub(tostring(text or ""), "%D", "")
+    if #digits > 2 then
+        digits = string.sub(digits, 1, 2)
+    end
+    uiState.timerDraft.minuteText = digits
+    render()
+end
+
+function actions.toggleTimerAmPm()
+    if not uiState.timerDraft then return end
+    uiState.timerDraft.isPm = not uiState.timerDraft.isPm
+    render()
+end
+
+function actions.applyTimerPreset(presetId)
+    local now = Model.nowSec()
+    local targetTs = now + 3600
+    local function endOfDay(offsetDays)
+        local t = os.date("*t", Model.noonForTimestamp(now) + (offsetDays * 86400))
+        return Model.localTimeToEpoch({
+            year = t.year,
+            month = t.month,
+            day = t.day,
+            hour = 23,
+            min = 59,
+            sec = 0,
+        })
+    end
+    if presetId == "1h" then
+        targetTs = now + 3600
+    elseif presetId == "3h" then
+        targetTs = now + 3 * 3600
+    elseif presetId == "tonight" then
+        targetTs = endOfDay(0)
+    elseif presetId == "tomorrow" then
+        targetTs = endOfDay(1)
+    elseif presetId == "3d" then
+        targetTs = endOfDay(3)
+    elseif presetId == "1w" then
+        targetTs = endOfDay(7)
+    end
+    uiState.timerDraft = draftFromTimestamp(targetTs)
+    uiState.timerRev += 1
+    render()
+end
+
+function actions.saveCardTimer(cardId)
+    local ts = actions.computeTimerDraftTs()
+    if ts and Model.setCardDueAt(data, cardId, ts) then
+        persist()
+    end
+    uiState.timerEditorOpen = false
+    uiState.timerDraft = nil
+    render()
+end
+
+function actions.clearCardTimer(cardId)
+    if Model.setCardDueAt(data, cardId, nil) then
+        persist()
+    end
+    uiState.timerEditorOpen = false
+    uiState.timerDraft = nil
     render()
 end
 
@@ -792,6 +961,20 @@ function update()
     if uiState.toast and Model.nowSec() > (uiState.toast.expiresAt or 0) then
         uiState.toast = nil
         render()
+        return
+    end
+    -- Refresh relative countdown labels live every minute when any active task has a timer
+    local curMin = os.date("%Y%m%d%H%M")
+    if curMin ~= lastMinuteTick then
+        lastMinuteTick = curMin
+        if data and not uiState.manageOpen and not uiState.timerEditorOpen and uiState.activeTab == "board" then
+            for _, c in ipairs(data.cards or {}) do
+                if not c.archived and type(c.dueAt) == "number" and c.dueAt > 0 then
+                    render()
+                    break
+                end
+            end
+        end
     end
 end
 

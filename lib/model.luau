@@ -70,14 +70,30 @@ function Model.trim(s)
     return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
 end
 
--- Date helpers using noon anchors to stay immune to DST transitions.
+-- Convert a local wall-clock table { year, month, day, hour, min, sec } into Unix epoch seconds.
+-- Works identically in Luau (where os.time(tbl) assumes UTC) and standard Lua (local time).
+function Model.localTimeToEpoch(tbl)
+    local ref = os.time()
+    local refLocal = os.date("*t", ref)
+    local bias = os.time({
+        year = refLocal.year,
+        month = refLocal.month,
+        day = refLocal.day,
+        hour = refLocal.hour,
+        min = refLocal.min,
+        sec = refLocal.sec,
+    }) - ref
+    return os.time(tbl) - bias
+end
+
+-- Date helpers using local noon anchors to stay immune to DST transitions.
 function Model.nowSec()
     return os.time()
 end
 
 function Model.noonForTimestamp(ts)
     local t = os.date("*t", ts or os.time())
-    return os.time({
+    return Model.localTimeToEpoch({
         year = t.year,
         month = t.month,
         day = t.day,
@@ -104,7 +120,7 @@ function Model.parseDateKey(key)
     if not y then
         return nil
     end
-    return os.time({
+    return Model.localTimeToEpoch({
         year = tonumber(y),
         month = tonumber(m),
         day = tonumber(d),
@@ -123,22 +139,74 @@ function Model.daysBetween(fromKey, toKey)
     return math.floor((b - a) / 86400 + 0.5)
 end
 
-function Model.formatAge(sinceSec, nowSec)
-    if type(sinceSec) ~= "number" or sinceSec <= 0 then
-        return nil
+function Model.formatDateTime(ts)
+    if type(ts) ~= "number" or ts <= 0 then
+        return ""
     end
-    local diff = math.max(0, (nowSec or Model.nowSec()) - sinceSec)
-    if diff < 3600 then
-        local mins = math.floor(diff / 60)
-        if mins < 5 then
-            return nil
+    local t = os.date("*t", ts)
+    local mon = os.date("%b", ts)
+    return string.format("%s %d, %d %s", mon, t.day, t.year, Model.formatTime(ts))
+end
+
+local MONTH_DAYS = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+
+function Model.daysInMonth(year, month)
+    if month == 2 then
+        local leap = (year % 4 == 0 and year % 100 ~= 0) or (year % 400 == 0)
+        return leap and 29 or 28
+    end
+    return MONTH_DAYS[month] or 31
+end
+
+-- Returns (label, urgency) where urgency is "overdue" | "soon" | "later"
+function Model.formatCountdown(dueAt, nowSec)
+    if type(dueAt) ~= "number" or dueAt <= 0 then
+        return nil, nil
+    end
+    local diff = dueAt - (nowSec or Model.nowSec())
+    if diff <= 0 then
+        local over = -diff
+        if over < 60 then
+            return "Due now", "overdue"
+        elseif over < 3600 then
+            return string.format("-%dm", math.floor(over / 60)), "overdue"
+        elseif over < 86400 then
+            return string.format("-%dh", math.floor(over / 3600)), "overdue"
+        else
+            return string.format("-%dd", math.floor(over / 86400)), "overdue"
         end
-        return tostring(mins) .. "m"
-    elseif diff < 86400 then
-        return tostring(math.floor(diff / 3600)) .. "h"
-    else
-        return tostring(math.floor(diff / 86400)) .. "d"
     end
+
+    if diff < 60 then
+        return "<1m", "soon"
+    elseif diff < 3600 then
+        return string.format("%dm", math.ceil(diff / 60)), "soon"
+    elseif diff < 86400 then
+        return string.format("%dh", math.floor(diff / 3600)), "soon"
+    else
+        return string.format("%dd", math.floor(diff / 86400)), "later"
+    end
+end
+
+function Model.countdownStyle(urgency)
+    if urgency == "overdue" then
+        return {
+            fill = "error/0.22",
+            border = "error/0.55",
+            text = "error",
+        }
+    elseif urgency == "soon" then
+        return {
+            fill = "#F38BA82E",
+            border = "#F38BA866",
+            text = "#F38BA8",
+        }
+    end
+    return {
+        fill = "#F5A97F2B",
+        border = "#F5A97F55",
+        text = "#F5A97F",
+    }
 end
 
 function Model.formatDayLabel(dateKey)
@@ -395,6 +463,7 @@ function Model.ensureSchema(raw)
                     subtasks = subs,
                     createdAt = tonumber(card.createdAt) or now,
                     enteredColumnAt = tonumber(card.enteredColumnAt) or now,
+                    dueAt = tonumber(card.dueAt) or nil,
                     completedAt = tonumber(card.completedAt) or nil,
                     completedDay = type(card.completedDay) == "string" and card.completedDay or nil,
                     archived = card.archived == true,
@@ -672,6 +741,7 @@ function Model.addCard(state, columnId, title, tagIds)
         subtasks = {},
         createdAt = now,
         enteredColumnAt = now,
+        dueAt = nil,
         completedAt = (col.role == "done") and now or nil,
         completedDay = (col.role == "done") and today or nil,
         archived = false,
@@ -724,6 +794,20 @@ function Model.setCardNotes(state, cardId, notes)
         return false
     end
     card.notes = type(notes) == "string" and notes or ""
+    return true
+end
+
+function Model.setCardDueAt(state, cardId, dueAt)
+    local card = Model.getCard(state, cardId)
+    if not card then
+        return false
+    end
+    if dueAt == nil or Model.isCardDone(state, card) then
+        card.dueAt = nil
+    else
+        local ts = tonumber(dueAt)
+        card.dueAt = (ts and ts > 0) and math.floor(ts) or nil
+    end
     return true
 end
 
@@ -795,8 +879,9 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
         card.enteredColumnAt = now
     end
 
-    -- Honest activity log tracking
+    -- Honest activity log tracking & clear countdown timer when task moves to DONE
     if not wasDone and isNowDone then
+        card.dueAt = nil
         card.completedAt = now
         card.completedDay = today
         Model.recordActivity(state, today, {

@@ -7,9 +7,15 @@ local Detail = {}
 
 local TITLE_MAX_WIDTH = 660
 local SUBTASK_TEXT_WIDTH = 240
+local MONTH_NAMES = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+local HOUR_OPTIONS = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" }
 
-local function tr(key)
-    return noctalia.tr(key)
+local function tr(key, fallback)
+    local val = noctalia.tr(key)
+    if (val == nil or val == "" or val == key) and fallback ~= nil then
+        return fallback
+    end
+    return val
 end
 
 local function isEditing(uiState, kind, id)
@@ -229,6 +235,256 @@ local function subtasksPanel(card, uiState, actions)
     })
 end
 
+local function countdownSection(data, card, uiState, actions)
+    if Model.isCardDone(data, card) then
+        return nil
+    end
+
+    local now = Model.nowSec()
+    local editing = uiState.timerEditorOpen == true
+
+    if not editing then
+        if type(card.dueAt) ~= "number" or card.dueAt <= 0 then
+            return ui.row({ key = "timer-empty", gap = 6, align = "center" }, {
+                ui.button({
+                    glyph = "hourglass",
+                    text = tr("detail.set_timer", "Set countdown"),
+                    variant = "ghost",
+                    controlSize = "sm",
+                    opacity = 0.72,
+                    onClick = function()
+                        actions.openTimerEditor(card.id)
+                    end,
+                }),
+            })
+        end
+
+        local label, urgency = Model.formatCountdown(card.dueAt, now)
+        local style = Model.countdownStyle(urgency)
+        return ui.row({ key = "timer-summary", gap = 12, align = "center" }, {
+            ui.column({ gap = 2 }, {
+                ui.label({
+                    text = tr("detail.target_time", "Target Time"),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                }),
+                ui.button({
+                    key = "timer-edit-btn-" .. tostring(card.dueAt),
+                    text = Model.formatDateTime(card.dueAt),
+                    variant = "outline",
+                    controlSize = "sm",
+                    onClick = function()
+                        actions.openTimerEditor(card.id)
+                    end,
+                }),
+            }),
+            ui.column({ gap = 2 }, {
+                ui.label({
+                    text = tr("detail.countdown", "Countdown"),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                }),
+                ui.row({ gap = 4, align = "center" }, {
+                    ui.row({
+                        gap = 4,
+                        align = "center",
+                        fill = style.fill,
+                        border = style.border,
+                        borderWidth = 1,
+                        radius = 6,
+                        paddingH = 10,
+                        paddingV = 5,
+                    }, {
+                        ui.glyph({ name = "hourglass", size = 12, color = style.text }),
+                        ui.label({
+                            text = label or "",
+                            fontSize = 12,
+                            fontWeight = "bold",
+                            color = style.text,
+                        }),
+                    }),
+                    ui.button({
+                        glyph = "close",
+                        variant = "ghost",
+                        controlSize = "sm",
+                        opacity = 0.7,
+                        tooltip = tr("detail.clear_timer", "Remove countdown"),
+                        onClick = function()
+                            actions.clearCardTimer(card.id)
+                        end,
+                    }),
+                }),
+            }),
+        })
+    end
+
+    -- Expanded Date & Time Picker
+    local draft = uiState.timerDraft or {}
+    local curYear = tonumber(os.date("%Y", now)) or 2026
+    local yearOpts = {}
+    local yearIdx = 0
+    for i = 0, 3 do
+        local y = curYear + i
+        yearOpts[#yearOpts + 1] = tostring(y)
+        if draft.year == y then
+            yearIdx = i
+        end
+    end
+
+    local monthNum = math.max(1, math.min(12, tonumber(draft.month) or 1))
+    local maxDay = Model.daysInMonth(draft.year or curYear, monthNum)
+    local dayOpts = {}
+    for d = 1, maxDay do
+        dayOpts[d] = tostring(d)
+    end
+    local dayNum = math.max(1, math.min(maxDay, tonumber(draft.day) or 1))
+    local hourNum = math.max(1, math.min(12, tonumber(draft.hour12) or 12))
+    local minStr = draft.minuteText or "00"
+    local isPm = draft.isPm == true
+
+    -- Live countdown preview
+    local previewTs = actions.computeTimerDraftTs()
+    local previewLabel, previewUrgency = Model.formatCountdown(previewTs, now)
+    local previewStyle = Model.countdownStyle(previewUrgency)
+
+    local function presetBtn(text, presetId)
+        return ui.button({
+            text = text,
+            variant = "ghost",
+            controlSize = "sm",
+            onClick = function()
+                actions.applyTimerPreset(presetId)
+            end,
+        })
+    end
+
+    local actionBtns = {
+        ui.row({
+            gap = 4,
+            align = "center",
+            fill = previewStyle.fill,
+            border = previewStyle.border,
+            borderWidth = 1,
+            radius = 6,
+            paddingH = 8,
+            paddingV = 3,
+        }, {
+            ui.glyph({ name = "hourglass", size = 11, color = previewStyle.text }),
+            ui.label({
+                text = previewLabel or "",
+                fontSize = 11,
+                fontWeight = "bold",
+                color = previewStyle.text,
+            }),
+        }),
+        ui.label({
+            text = previewTs and Model.formatDateTime(previewTs) or "",
+            fontSize = 11,
+            color = "on_surface_variant",
+            maxWidth = 360,
+            maxLines = 1,
+            flexGrow = 1,
+        }),
+    }
+    if type(card.dueAt) == "number" and card.dueAt > 0 then
+        actionBtns[#actionBtns + 1] = ui.button({
+            text = tr("detail.clear", "Clear"),
+            variant = "ghost",
+            controlSize = "sm",
+            onClick = function()
+                actions.clearCardTimer(card.id)
+            end,
+        })
+    end
+    actionBtns[#actionBtns + 1] = ui.button({
+        text = tr("common.cancel"),
+        variant = "ghost",
+        controlSize = "sm",
+        onClick = actions.closeTimerEditor,
+    })
+    actionBtns[#actionBtns + 1] = ui.button({
+        text = tr("common.save"),
+        variant = "primary",
+        controlSize = "sm",
+        onClick = function()
+            actions.saveCardTimer(card.id)
+        end,
+    })
+
+    return ui.column({
+        key = "timer-editor",
+        gap = 8,
+        padding = 10,
+        radius = 10,
+        fill = "surface_container/0.35",
+        border = "outline_variant/0.35",
+        borderWidth = 1,
+    }, {
+        ui.row({ gap = 4, align = "center" }, {
+            ui.glyph({ name = "hourglass", size = 13, color = "primary" }),
+            ui.label({ text = tr("detail.target_time", "Target Time"), fontSize = 12, fontWeight = "bold", color = "on_surface" }),
+            ui.spacer({ flexGrow = 1 }),
+            presetBtn("+1h", "1h"),
+            presetBtn("+3h", "3h"),
+            presetBtn(tr("detail.preset_tonight", "Tonight"), "tonight"),
+            presetBtn(tr("detail.preset_tomorrow", "Tomorrow"), "tomorrow"),
+            presetBtn("+3d", "3d"),
+            presetBtn("+1w", "1w"),
+        }),
+        ui.row({ gap = 6, align = "center" }, {
+            ui.select({
+                key = "tm-mon-" .. tostring(uiState.timerRev) .. "-" .. tostring(monthNum),
+                options = MONTH_NAMES,
+                selectedIndex = monthNum - 1,
+                width = 80,
+                onChange = actions.setTimerMonth,
+            }),
+            ui.select({
+                key = "tm-day-" .. tostring(uiState.timerRev) .. "-" .. tostring(maxDay) .. "-" .. tostring(dayNum),
+                options = dayOpts,
+                selectedIndex = dayNum - 1,
+                width = 64,
+                onChange = actions.setTimerDay,
+            }),
+            ui.select({
+                key = "tm-yr-" .. tostring(uiState.timerRev) .. "-" .. tostring(yearIdx),
+                options = yearOpts,
+                selectedIndex = yearIdx,
+                width = 82,
+                onChange = actions.setTimerYear,
+            }),
+            ui.box({ width = 8, height = 1, fill = "on_surface/0" }),
+            ui.select({
+                key = "tm-hr-" .. tostring(uiState.timerRev) .. "-" .. tostring(hourNum),
+                options = HOUR_OPTIONS,
+                selectedIndex = hourNum - 1,
+                width = 62,
+                onChange = actions.setTimerHour,
+            }),
+            ui.label({ text = ":", fontWeight = "bold", color = "on_surface_variant" }),
+            ui.input({
+                key = "tm-min-" .. tostring(uiState.timerRev),
+                value = minStr,
+                placeholder = "00",
+                width = 50,
+                controlSize = "sm",
+                onChange = actions.setTimerMinute,
+                onSubmit = function()
+                    actions.saveCardTimer(card.id)
+                end,
+            }),
+            ui.button({
+                key = "tm-ampm-" .. (isPm and "pm" or "am"),
+                text = isPm and "PM" or "AM",
+                variant = "outline",
+                controlSize = "sm",
+                onClick = actions.toggleTimerAmPm,
+            }),
+        }),
+        ui.row({ gap = 6, align = "center" }, actionBtns),
+    })
+end
+
 local function notesPanel(data, card, uiState, actions)
     local editing = uiState.detailMode == "edit"
     local body
@@ -264,17 +520,9 @@ local function notesPanel(data, card, uiState, actions)
         })
     end
 
-    local col = Model.getColumn(data, card.columnId)
-    local now = Model.nowSec()
     local metaParts = {}
     if card.createdAt then
         metaParts[#metaParts + 1] = "Created " .. os.date("%b %d", card.createdAt)
-    end
-    if col and col.role ~= "done" and card.enteredColumnAt then
-        local age = Model.formatAge(card.enteredColumnAt, now)
-        if age then
-            metaParts[#metaParts + 1] = string.format("In %s for %s", col.name, age)
-        end
     end
     if card.completedDay then
         metaParts[#metaParts + 1] = "Completed " .. card.completedDay
@@ -342,6 +590,10 @@ function Detail.render(data, card, uiState, actions)
     local tagsNode = tagsBar(data, card, actions)
     if tagsNode then
         rows[#rows + 1] = tagsNode
+    end
+    local timerNode = countdownSection(data, card, uiState, actions)
+    if timerNode then
+        rows[#rows + 1] = timerNode
     end
     rows[#rows + 1] = ui.row({ gap = 12, align = "stretch", flexGrow = 1 }, {
         subtasksPanel(card, uiState, actions),

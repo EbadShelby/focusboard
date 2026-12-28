@@ -118,35 +118,34 @@ local function cardMetaRow(column, card, nowSec)
         })
     end
 
-    -- Show time-in-column aging: >= 1h in DOING, >= 24h in TODO
-    if column.role ~= "done" and type(card.enteredColumnAt) == "number" then
-        local elapsed = math.max(0, nowSec - card.enteredColumnAt)
-        local showAge = (column.role == "doing" and elapsed >= 3600) or (column.role == "normal" and elapsed >= 86400)
-        if showAge then
-            local ageLabel = Model.formatAge(card.enteredColumnAt, nowSec)
-            if ageLabel then
-                local stale = column.role == "doing" and elapsed >= (3 * 86400)
-                items[#items + 1] = ui.row({
-                    gap = 3,
-                    align = "center",
-                    fill = stale and "error/0.18" or "surface_container_high/0.6",
-                    radius = 4,
-                    paddingH = 5,
-                    paddingV = 1,
-                    tooltip = tr("board.aging_hint"),
-                }, {
-                    ui.glyph({
-                        name = "hourglass",
-                        size = 11,
-                        color = stale and "error" or "on_surface_variant",
-                    }),
-                    ui.label({
-                        text = ageLabel,
-                        fontSize = 11,
-                        color = stale and "error" or "on_surface_variant",
-                    }),
-                })
-            end
+    -- Show countdown remaining badge if the task has a target timer (cleared automatically in DONE)
+    if column.role ~= "done" and type(card.dueAt) == "number" and card.dueAt > 0 then
+        local label, urgency = Model.formatCountdown(card.dueAt, nowSec)
+        if label then
+            local style = Model.countdownStyle(urgency)
+            items[#items + 1] = ui.row({
+                gap = 3,
+                align = "center",
+                fill = style.fill,
+                border = style.border,
+                borderWidth = 1,
+                radius = 5,
+                paddingH = 6,
+                paddingV = 1,
+                tooltip = string.format(tr("board.countdown_tooltip", "Target: %s"), Model.formatDateTime(card.dueAt)),
+            }, {
+                ui.glyph({
+                    name = "hourglass",
+                    size = 11,
+                    color = style.text,
+                }),
+                ui.label({
+                    text = label,
+                    fontSize = 11,
+                    fontWeight = "bold",
+                    color = style.text,
+                }),
+            })
         end
     end
 

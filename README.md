@@ -15,7 +15,7 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a mini
 - **Minimal Kanban Board (`Board` tab):** Clean 3-column `TODO`, `DOING`, and `DONE` workflow.
   - Drag-and-drop cards within and across columns.
   - Soft WIP nudge counter on `DOING` (`2/3`, highlights when exceeded without blocking).
-  - Automatic time-in-column aging badges (`⌛ 19h`, `⌛ 3d`).
+  - Optional task countdown timers (target date & 12-hour time picker with quick presets and relative time remaining like `18h` or `3d`; automatically cleared when dragged to `DONE`).
   - Theme-native category tags (defaulting to your current theme's `primary`, with optional soft color accents), subtask checklists (`1/3`), and Markdown notes.
   - `DONE` cards roll cleanly into Heatmap history (auto-archive at midnight, after 7 days, or manually) so the board never becomes a graveyard.
 - **Daily Habits (`Daily & Activity` tab):**

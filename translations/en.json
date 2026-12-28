@@ -46,7 +46,7 @@
     "add_card_placeholder": "Task title...",
     "wip_exceeded": "Over WIP limit — consider finishing active tasks before starting more",
     "has_notes": "Has notes",
-    "aging_hint": "Time spent in this column",
+    "countdown_tooltip": "Target: %s",
     "archive_done": "Archive %d done",
     "archive_done_hint": "Move completed tasks off the board while keeping them in Heatmap history",
     "empty_col": "Drop tasks here or add one below",
@@ -66,7 +66,14 @@
     "notes_empty": "No notes yet.",
     "add_notes": "Write notes",
     "edit": "Edit",
-    "preview": "Preview"
+    "preview": "Preview",
+    "set_timer": "Set countdown",
+    "target_time": "Target Time",
+    "countdown": "Countdown",
+    "clear_timer": "Remove countdown",
+    "clear": "Clear",
+    "preset_tonight": "Tonight",
+    "preset_tomorrow": "Tomorrow"
   },
   "daily": {
     "habits_title": "Daily Habits",
