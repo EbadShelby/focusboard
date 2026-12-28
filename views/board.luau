@@ -19,8 +19,6 @@ local CARD_PADDING = 10
 
 local DONE_GREEN = "#57D18C"
 local DONE_GREEN_FILL = "#57D18C2E"
-local DONE_GREEN_LINE = "#57D18C99"
-local DONE_GREEN_BORDER = "#57D18C48"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -230,11 +228,6 @@ local function cardNode(data, column, card, actions, nowSec)
 
     local cardFill = "surface_container/0.55"
     local cardBorder = "outline_variant/0.35"
-    if column.role == "doing" then
-        cardBorder = "error/0.32"
-    elseif isDone then
-        cardBorder = DONE_GREEN_BORDER
-    end
 
     local dragPart = ui.dragSource({
         key = "drag-" .. card.id,
@@ -290,8 +283,6 @@ local function columnAccent(role)
             titleColor = DONE_GREEN,
             badgeFill = DONE_GREEN_FILL,
             badgeText = DONE_GREEN,
-            lineFill = DONE_GREEN_LINE,
-            colBorder = DONE_GREEN_BORDER,
         }
     elseif role == "doing" then
         return {
@@ -300,8 +291,6 @@ local function columnAccent(role)
             titleColor = "error",
             badgeFill = "error/0.18",
             badgeText = "error",
-            lineFill = "error/0.60",
-            colBorder = "error/0.28",
         }
     end
     return {
@@ -310,8 +299,6 @@ local function columnAccent(role)
         titleColor = "on_surface",
         badgeFill = "primary/0.15",
         badgeText = "primary",
-        lineFill = "primary/0.45",
-        colBorder = "outline_variant/0.28",
     }
 end
 
@@ -347,7 +334,7 @@ local function columnHeader(column, cards, uiState)
                 }),
             }),
         }),
-        ui.box({ height = 2, radius = 1, fill = accent.lineFill }),
+        ui.box({ height = 1, fill = "outline_variant/0.22" }),
     })
 end
 
@@ -460,7 +447,6 @@ local function columnNode(data, column, uiState, actions, nowSec)
         colChildren[#colChildren + 1] = ui.column({ gap = 4 }, footerNodes)
     end
 
-    local accent = columnAccent(column.role)
     return ui.dropZone({
         key = "col-" .. column.id,
         accepts = { Board.DRAG_TYPE },
@@ -470,7 +456,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
         padding = COLUMN_PADDING,
         radius = 12,
         fill = "surface_container/0.22",
-        border = accent.colBorder,
+        border = "outline_variant/0.28",
         borderWidth = 1,
         flexGrow = 1,
     }, colChildren)
