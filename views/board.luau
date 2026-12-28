@@ -226,8 +226,9 @@ local function cardNode(data, column, card, actions, nowSec)
     local cardFill = "surface_container/0.55"
     local cardBorder = "outline_variant/0.35"
 
+    local doneSuffix = isDone and "-done" or ""
     local dragPart = ui.dragSource({
-        key = "drag-" .. card.id,
+        key = "drag-" .. card.id .. doneSuffix,
         dragType = Board.DRAG_TYPE,
         payload = card.id,
         previewAncestor = 1,
@@ -250,7 +251,7 @@ local function cardNode(data, column, card, actions, nowSec)
     end
 
     return ui.column({
-        key = "card-" .. card.id,
+        key = "card-" .. card.id .. doneSuffix,
         fill = cardFill,
         border = cardBorder,
         borderWidth = 1,
