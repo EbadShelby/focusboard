@@ -52,38 +52,13 @@ local function titleSection(card, uiState, actions)
         })
     end
 
-    if isEditing(uiState, "deleteCard", card.id) then
-        return ui.row({ key = "detail-delete-confirm", gap = 6, align = "center", flexGrow = 1 }, {
-            ui.label({
-                text = tr("detail.delete_confirm"),
-                fontWeight = "bold",
-                color = "error",
-            }),
-            ui.button({
-                glyph = "trash",
-                text = tr("common.delete"),
-                variant = "destructive",
-                controlSize = "sm",
-                onClick = function()
-                    actions.deleteCard(card.id)
-                end,
-            }),
-            ui.button({
-                text = tr("common.cancel"),
-                variant = "ghost",
-                controlSize = "sm",
-                onClick = actions.cancelEdit,
-            }),
-        })
-    end
-
     return ui.row({ key = "detail-title-view", gap = 4, align = "center", flexGrow = 1 }, {
         ui.label({
             text = card.title,
             fontSize = 16,
             fontWeight = "bold",
             color = "on_surface",
-            maxWidth = TITLE_MAX_WIDTH,
+            maxWidth = isEditing(uiState, "deleteCard", card.id) and 420 or TITLE_MAX_WIDTH,
             maxLines = 2,
         }),
         ui.button({
@@ -107,17 +82,24 @@ local function tagsBar(data, card, actions)
             local attached = hasTag(card, tag.id)
             local style = Model.tagStyle(tag)
             local colorKey = Model.normalizeTagColor(tag.color)
-            items[#items + 1] = ui.button({
+            items[#items + 1] = ui.column({
                 key = "dtag-" .. tag.id .. "-" .. colorKey .. (attached and "-on" or ""),
-                text = (attached and "✓ " or "+ ") .. tag.name,
-                controlSize = "sm",
-                customFill = attached and style.fill or nil,
-                customBorder = attached and style.border or nil,
-                customText = attached and style.text or nil,
-                variant = attached and nil or "outline",
+                fill = attached and style.fill or "surface_container/0.35",
+                border = attached and style.border or "outline_variant/0.45",
+                borderWidth = 1,
+                radius = 6,
+                paddingH = 9,
+                paddingV = 4,
                 onClick = function()
                     actions.toggleCardTag(card.id, tag.id)
                 end,
+            }, {
+                ui.label({
+                    text = (attached and "✓ " or "+ ") .. tag.name,
+                    fontSize = 11,
+                    fontWeight = attached and "bold" or "medium",
+                    color = attached and style.text or "on_surface_variant",
+                }),
             })
         end
     end
@@ -585,16 +567,33 @@ local function notesPanel(data, card, uiState, actions)
 end
 
 function Detail.render(data, card, uiState, actions)
-    local headerNodes = {
-        ui.button({
-            glyph = "chevron-left",
-            text = tr("common.back"),
-            variant = "ghost",
-            controlSize = "sm",
-            onClick = actions.closeCard,
-        }),
-        titleSection(card, uiState, actions),
-        ui.button({
+    local deleteControl
+    if isEditing(uiState, "deleteCard", card.id) then
+        deleteControl = ui.row({ key = "detail-delete-confirm", gap = 6, align = "center" }, {
+            ui.label({
+                text = tr("detail.delete_confirm"),
+                fontSize = 12,
+                fontWeight = "bold",
+                color = "error",
+            }),
+            ui.button({
+                text = tr("common.cancel"),
+                variant = "ghost",
+                controlSize = "sm",
+                onClick = actions.cancelEdit,
+            }),
+            ui.button({
+                glyph = "trash",
+                text = tr("common.delete"),
+                variant = "destructive",
+                controlSize = "sm",
+                onClick = function()
+                    actions.deleteCard(card.id)
+                end,
+            }),
+        })
+    else
+        deleteControl = ui.button({
             glyph = "trash",
             variant = "ghost",
             controlSize = "sm",
@@ -606,7 +605,19 @@ function Detail.render(data, card, uiState, actions)
                     actions.deleteCard(card.id)
                 end
             end,
+        })
+    end
+
+    local headerNodes = {
+        ui.button({
+            glyph = "chevron-left",
+            text = tr("common.back"),
+            variant = "ghost",
+            controlSize = "sm",
+            onClick = actions.closeCard,
         }),
+        titleSection(card, uiState, actions),
+        deleteControl,
     }
 
     local rows = {

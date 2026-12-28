@@ -17,9 +17,6 @@ local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
 local CARD_PADDING = 10
 
-local DONE_GREEN = "#57D18C"
-local DONE_GREEN_FILL = "#57D18C2E"
-
 local function tr(key, fallback)
     local val = noctalia.tr(key)
     if (val == nil or val == "" or val == key) and fallback ~= nil then
@@ -209,7 +206,7 @@ local function cardNode(data, column, card, actions, nowSec)
         titleRowNodes[#titleRowNodes + 1] = ui.glyph({
             name = "circle-check",
             size = 14,
-            color = DONE_GREEN,
+            color = "tertiary",
         })
     end
     titleRowNodes[#titleRowNodes + 1] = ui.label({
@@ -279,10 +276,10 @@ local function columnAccent(role)
     if role == "done" then
         return {
             glyph = "circle-check",
-            color = DONE_GREEN,
-            titleColor = DONE_GREEN,
-            badgeFill = DONE_GREEN_FILL,
-            badgeText = DONE_GREEN,
+            color = "tertiary",
+            titleColor = "tertiary",
+            badgeFill = "tertiary/0.18",
+            badgeText = "tertiary",
         }
     elseif role == "doing" then
         return {

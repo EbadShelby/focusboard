@@ -1,6 +1,8 @@
 # FocusBoard
 
-A minimal, zero-dependency productivity hub for Noctalia Shell v5 combining a **TODO / DOING / DONE Kanban board**, **recurring daily habits**, and a **30-week GitHub-style consistency heatmap**.
+![FocusBoard](thumbnail.webp)
+
+A minimal, zero-dependency productivity hub for Noctalia v5 combining multi-board **TODO / DOING / DONE** Kanban boards, recurring daily habits, countdown timers, and a 30-week GitHub-style consistency heatmap.
 
 ## Plugin
 
@@ -8,44 +10,45 @@ A minimal, zero-dependency productivity hub for Noctalia Shell v5 combining a **
 | --- | --- |
 | ID | `ebadshelby/focusboard` |
 | Entries | Bar widget: `bar`; panel: `panel`; service: `engine` |
-| Dependencies | None (100% pure Luau, native Noctalia colors & PipeWire sound) |
 
-## Features
+## Usage
 
-- **Minimal Kanban Boards (`Board` tab):** Clean 3-column `TODO`, `DOING`, and `DONE` workflow with multi-board switching (`+` in header or `⚙` Settings), while sharing your tags, daily habits, and consistency heatmap across all boards.
-  - Drag-and-drop tasks within and across columns, quiet ghost `+ Add task` button, soft WIP counter on `DOING`.
-  - Inline checkable subtasks directly on the board (toggled on by default in `⚙`), plus full Markdown notes and checklists in Task Detail.
-  - Theme-native category tags (defaulting to your active theme's `primary`, with optional soft color accents managed in `⚙`).
-  - Countdown timers with local 12-hour date/time picker, `11:59 PM` presets, relative time remaining (`18h`, `3d`), one-shot desktop notification on expiry, and automatic clearing when dragged to `DONE`.
-  - `DONE` keeps your top 5 latest completions visible (`Show N more` fold), plays a subtle completion chime, and archives finished tasks into Heatmap history (auto-archive at midnight, after 7 days, or manually).
-- **Daily Habits & Consistency Heatmap (`Daily & Activity` tab):**
-  - Recurring daily habits scheduled by weekday (`Every day`, `Weekdays`, `Weekends`, or custom `M–S`) with drag-to-reorder, midnight auto-reset, and off-day-aware streaks.
-  - Compact 30-week clickable GitHub-style activity heatmap with `STREAK` and `BEST` stats.
-  - Click any day to inspect completed tasks, subtasks, and habits (12-hour timestamps) and restore archived tasks back to `TODO` in one click.
-- **Settings (`⚙`):** Custom header motto, toggles for **Show subtasks on board**, **Show task count in bar**, and **Completion sound**, Category Tags manager, local Export/Import backup (saves `state.pre_import.json` before overwriting), and **Reset All Data**.
-- **Smart Bar Widget (`bar`):** Shows live `doing · daily` counts, your top active `DOING` task, or icon-only, with a rich hover tooltip including **Next Due** countdown. Left-click opens `Board`; right-click jumps straight to `Daily & Activity`.
+Add the `bar` widget from Noctalia's bar widget picker.
 
-## Noctalia Plugin Settings
+- **Left-click `bar` widget:** Toggle the main FocusBoard panel (`panel`) on the **Board** tab:
+  - **Board (`TODO`, `DOING`, `DONE`):** Drag and drop tasks within or across columns, click `+ Add task` to capture inline, click a task to edit subtasks, Markdown notes, tags, or set a target date/time countdown (`18h`, `3d`, auto-cleared when moved to `DONE`). Use `+` next to the board title to create and switch between multiple boards. `DONE` keeps your 5 latest completions visible (`Show N more`), plays a subtle chime, and archives completed tasks into Heatmap history.
+  - **Daily & Activity:** Track recurring daily habits (`Every day`, `Weekdays`, `Weekends`, or custom `M–S`) with drag-to-reorder, midnight auto-reset, and off-day-aware streaks. Inspect past completions on the clickable 30-week consistency heatmap and restore archived tasks back to `TODO`.
+  - **Settings (`⚙`):** Manage boards (rename, switch, create, delete), toggle **Show subtasks on board**, **Show task count in bar**, and **Completion sound**, manage theme-native Category Tags, Export/Import local backups, or **Reset All Data**.
+- **Right-click `bar` widget:** Open FocusBoard directly on the **Daily & Activity** tab.
+- **Background service (`engine`):** Runs midnight daily habit resets, auto-archiving of old `DONE` tasks, one-shot countdown expiry notifications, bar summary sync, and IPC handlers automatically while the plugin is enabled.
 
-| Key | Type | Default | Description |
+Toggle the panel directly or bind it in your compositor:
+
+```sh
+noctalia msg panel-toggle ebadshelby/focusboard:panel
+```
+
+## Settings
+
+| Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `wip_limit` | `int` | `3` | Default soft WIP limit on `DOING` (`0` disables). |
-| `auto_archive_done` | `select` | `midnight` | Auto-archive `DONE` tasks `midnight`, `week` (7 days), or `manual`. |
-| `confirm_delete` | `bool` | `true` | Require confirmation before deleting tasks, habits, or tags. |
-| `bar_display` *(widget)* | `select` | `counts` | Bar capsule style: `counts`, `doing`, or `icon`. |
+| `wip_limit` | `int` | `3` | Soft task limit on `DOING` before highlighting the counter (`0` disables). |
+| `auto_archive_done` | `select` | `midnight` | Automatically move completed tasks from `DONE` into Heatmap history: `midnight`, `week` (7 days), or `manual`. |
+| `confirm_delete` | `bool` | `true` | Require a second confirmation tap before deleting tasks, habits, tags, or boards. |
+| `bar_display` *(widget)* | `select` | `counts` | Bar capsule display mode: `counts` (`doing · daily`), `doing` (top active task), or `icon` (icon only). |
 
-## Panel & IPC Commands
+## IPC
 
-Bind to compositor shortcuts or run from a terminal:
+The background service (`engine`) exposes optional IPC commands for keybinds or scripts:
 
 ```sh
 # Toggle FocusBoard panel
-noctalia msg panel-toggle ebadshelby/focusboard:panel
+noctalia msg plugin ebadshelby/focusboard:engine all toggle
 
-# Jump straight to the Daily & Activity tab
+# Open directly on the Daily & Activity tab
 noctalia msg plugin ebadshelby/focusboard:engine all toggle-daily
 
-# Quick-add a task to TODO (or specify "Title | column | tag")
+# Quick-add a task to TODO on the active board (or "Title | column | tag")
 noctalia msg plugin ebadshelby/focusboard:engine all add "Fix weak humidifier"
 noctalia msg plugin ebadshelby/focusboard:engine all add "Turn website live | doing | WORK"
 
@@ -55,7 +58,7 @@ noctalia msg plugin ebadshelby/focusboard:engine all done "humidifier"
 # Toggle a daily habit by title substring
 noctalia msg plugin ebadshelby/focusboard:engine all habit "Deep Coding"
 
-# Archive all DONE tasks to Heatmap history now
+# Archive all DONE tasks into Heatmap history now
 noctalia msg plugin ebadshelby/focusboard:engine all archive-done
 
 # Force a midnight rollover check
@@ -64,5 +67,8 @@ noctalia msg plugin ebadshelby/focusboard:engine all reset-daily
 
 ## Notes
 
-- **Network access:** None. All state is stored locally in `noctalia.pluginDataDir()/state.json`.
-- **Heatmap weighting:** Daily habit = `1`, Subtask = `1`, Completed task = `2`. Undoing any action rolls back its exact activity entry.
+- **External dependencies:** None. 100% pure Luau using native Noctalia UI components, theme color roles, and built-in PipeWire audio (`noctalia.sound`).
+- **Network access:** None. All state is stored locally.
+- **Files written:** Persists board/habit/activity data atomically to `state.json` (plus `state.pre_import.json` before importing a backup) inside `noctalia.pluginDataDir()`. Exported backups are written only to the user-chosen path.
+- **Spawned processes:** None.
+- **Heatmap weighting:** Daily habit = `1`, Subtask = `1`, Completed task = `2`. Undoing a habit/subtask or moving a task back out of `DONE` removes that activity entry cleanly.

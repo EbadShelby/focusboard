@@ -177,17 +177,25 @@ local function tagsCard(data, uiState, actions)
             radius = 8,
             fill = "surface_container/0.45",
         }, {
-            ui.button({
+            ui.column({
                 key = "mtag-pill-" .. tag.id .. "-" .. colorKey,
-                text = tag.name,
-                controlSize = "sm",
-                customFill = style.fill,
-                customBorder = style.border,
-                customText = style.text,
+                fill = style.fill,
+                border = style.border,
+                borderWidth = 1,
+                radius = 5,
+                paddingH = 8,
+                paddingV = 3,
                 tooltip = tr("manage.cycle_color_hint"),
                 onClick = function()
                     actions.cycleTagColor(tag.id)
                 end,
+            }, {
+                ui.label({
+                    text = tag.name,
+                    fontSize = 11,
+                    fontWeight = "bold",
+                    color = style.text,
+                }),
             }),
             ui.spacer({ flexGrow = 1 }),
             ui.button({

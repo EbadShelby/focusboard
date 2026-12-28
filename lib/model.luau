@@ -15,29 +15,38 @@ Model.DEFAULT_TAG_STYLE = {
     text = "primary",
 }
 
--- First entry ("default") tracks the active Noctalia theme's primary color.
--- Extra colors render as subtle tinted pills (never harsh solid blocks).
+-- 100% native Noctalia semantic theme roles (adapts to every dark/light color scheme).
 Model.TAG_COLORS = {
-    { id = "default", label = "Theme default", swatch = "primary" },
-    { id = "#57D18C", label = "Green",         swatch = "#57D18C" },
-    { id = "#F38BA8", label = "Red",           swatch = "#F38BA8" },
-    { id = "#F5A97F", label = "Amber",         swatch = "#F5A97F" },
-    { id = "#C6A0F6", label = "Purple",        swatch = "#C6A0F6" },
-    { id = "#7DC4E4", label = "Cyan",          swatch = "#7DC4E4" },
-    { id = "#EED49F", label = "Yellow",        swatch = "#EED49F" },
-    { id = "#939AB7", label = "Muted",         swatch = "#939AB7" },
+    { id = "default",   label = "Primary",   swatch = "primary",            fill = "primary/0.18",    border = "primary/0.40",         text = "primary" },
+    { id = "secondary", label = "Secondary", swatch = "secondary",          fill = "secondary/0.18",  border = "secondary/0.40",       text = "secondary" },
+    { id = "tertiary",  label = "Tertiary",  swatch = "tertiary",           fill = "tertiary/0.18",   border = "tertiary/0.40",        text = "tertiary" },
+    { id = "error",     label = "Alert",     swatch = "error",              fill = "error/0.18",      border = "error/0.40",           text = "error" },
+    { id = "neutral",   label = "Muted",     swatch = "on_surface_variant", fill = "on_surface/0.10", border = "outline_variant/0.50", text = "on_surface_variant" },
 }
 
-local VALID_TAG_HEX = {}
+local TAG_COLOR_MAP = {}
 for _, entry in ipairs(Model.TAG_COLORS) do
-    if entry.id ~= "default" then
-        VALID_TAG_HEX[entry.id] = true
-    end
+    TAG_COLOR_MAP[entry.id] = entry
 end
 
+local LEGACY_HEX_MAP = {
+    ["#F38BA8"] = "error",
+    ["#57D18C"] = "tertiary",
+    ["#F5A97F"] = "tertiary",
+    ["#EED49F"] = "tertiary",
+    ["#C6A0F6"] = "secondary",
+    ["#7DC4E4"] = "secondary",
+    ["#939AB7"] = "neutral",
+}
+
 function Model.normalizeTagColor(color)
-    if type(color) == "string" and VALID_TAG_HEX[color] then
-        return color
+    if type(color) == "string" then
+        if TAG_COLOR_MAP[color] then
+            return color
+        end
+        if LEGACY_HEX_MAP[color] then
+            return LEGACY_HEX_MAP[color]
+        end
     end
     return "default"
 end
@@ -45,14 +54,15 @@ end
 function Model.tagStyle(tagOrColor)
     local raw = type(tagOrColor) == "table" and tagOrColor.color or tagOrColor
     local c = Model.normalizeTagColor(raw)
-    if c == "default" then
-        return Model.DEFAULT_TAG_STYLE
+    local entry = TAG_COLOR_MAP[c]
+    if entry then
+        return {
+            fill = entry.fill,
+            border = entry.border,
+            text = entry.text,
+        }
     end
-    return {
-        fill = c .. "2B",
-        border = c .. "66",
-        text = c,
-    }
+    return Model.DEFAULT_TAG_STYLE
 end
 
 local idSeq = 0
@@ -158,7 +168,7 @@ function Model.daysInMonth(year, month)
     return MONTH_DAYS[month] or 31
 end
 
--- Returns (label, urgency) where urgency is "overdue" | "soon" | "later"
+-- Returns (label, urgency) where urgency progresses: "later" (>=24h) -> "soon" (3h..24h) -> "urgent" (<3h or overdue)
 function Model.formatCountdown(dueAt, nowSec)
     if type(dueAt) ~= "number" or dueAt <= 0 then
         return nil, nil
@@ -167,20 +177,22 @@ function Model.formatCountdown(dueAt, nowSec)
     if diff <= 0 then
         local over = -diff
         if over < 60 then
-            return "Due now", "overdue"
+            return "Due now", "urgent"
         elseif over < 3600 then
-            return string.format("-%dm", math.floor(over / 60)), "overdue"
+            return string.format("-%dm", math.floor(over / 60)), "urgent"
         elseif over < 86400 then
-            return string.format("-%dh", math.floor(over / 3600)), "overdue"
+            return string.format("-%dh", math.floor(over / 3600)), "urgent"
         else
-            return string.format("-%dd", math.floor(over / 86400)), "overdue"
+            return string.format("-%dd", math.floor(over / 86400)), "urgent"
         end
     end
 
     if diff < 60 then
-        return "<1m", "soon"
+        return "<1m", "urgent"
     elseif diff < 3600 then
-        return string.format("%dm", math.ceil(diff / 60)), "soon"
+        return string.format("%dm", math.ceil(diff / 60)), "urgent"
+    elseif diff < 3 * 3600 then
+        return string.format("%dh", math.floor(diff / 3600)), "urgent"
     elseif diff < 86400 then
         return string.format("%dh", math.floor(diff / 3600)), "soon"
     else
@@ -189,7 +201,7 @@ function Model.formatCountdown(dueAt, nowSec)
 end
 
 function Model.countdownStyle(urgency)
-    if urgency == "overdue" then
+    if urgency == "urgent" or urgency == "overdue" then
         return {
             fill = "error/0.22",
             border = "error/0.55",
@@ -197,15 +209,15 @@ function Model.countdownStyle(urgency)
         }
     elseif urgency == "soon" then
         return {
-            fill = "#F38BA82E",
-            border = "#F38BA866",
-            text = "#F38BA8",
+            fill = "warning/0.20",
+            border = "warning/0.50",
+            text = "warning",
         }
     end
     return {
-        fill = "#F5A97F2B",
-        border = "#F5A97F55",
-        text = "#F5A97F",
+        fill = "primary/0.16",
+        border = "primary/0.40",
+        text = "primary",
     }
 end
 
