@@ -250,7 +250,7 @@ local function cardNode(data, column, card, actions, nowSec)
     })
 
     local cardChildren = { dragPart }
-    if data.showSubtasksOnBoard == true and not isDone then
+    if data.showSubtasksOnBoard ~= false and not isDone then
         local subList = inlineSubtasksList(card, actions, textW)
         if subList then
             cardChildren[#cardChildren + 1] = ui.separator()

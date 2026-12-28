@@ -64,7 +64,7 @@ local function mottoCard(data, uiState, actions)
                 }),
             }),
             ui.toggle({
-                checked = data.showSubtasksOnBoard == true,
+                checked = data.showSubtasksOnBoard ~= false,
                 onChange = function(val)
                     actions.setShowSubtasksOnBoard(val == "true")
                 end,
