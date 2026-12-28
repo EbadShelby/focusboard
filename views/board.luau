@@ -54,9 +54,12 @@ local function tagChipsRow(data, card)
     for _, tid in ipairs(tagIds) do
         local tag = Model.getTag(data, tid)
         if tag then
+            local style = Model.tagStyle(tag)
             chips[#chips + 1] = ui.column({
-                fill = tag.color,
-                radius = 4,
+                fill = style.fill,
+                border = style.border,
+                borderWidth = 1,
+                radius = 5,
                 paddingH = 6,
                 paddingV = 1,
             }, {
@@ -64,7 +67,7 @@ local function tagChipsRow(data, card)
                     text = tag.name,
                     fontSize = 10,
                     fontWeight = "bold",
-                    color = "#FFFFFF",
+                    color = style.text,
                 }),
             })
         end

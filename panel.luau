@@ -48,7 +48,7 @@ local uiState = {
     manageRev = 1,
     mottoDraft = "",
     newTagName = "",
-    newTagColor = Model.TAG_PALETTE[1],
+    newTagColor = "primary",
     backupPath = Storage.DEFAULT_BACKUP_PATH,
     backupStatus = nil,
     exportOverwritePath = nil,
@@ -630,8 +630,15 @@ function actions.setNewTagName(text)
     uiState.newTagName = text or ""
 end
 
-function actions.setNewTagColor(hex)
-    uiState.newTagColor = hex
+function actions.setNewTagColor(toneId)
+    uiState.newTagColor = Model.normalizeTagColor(toneId)
+    render()
+end
+
+function actions.cycleTagColor(tagId)
+    if Model.cycleTagColor(data, tagId) then
+        persist()
+    end
     render()
 end
 

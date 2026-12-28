@@ -8,9 +8,10 @@ local Heatmap = require("../lib/heatmap.luau")
 local Daily = {}
 
 local LEFT_COL_WIDTH = 365
-local HEATMAP_WEEKS = 20
-local CELL_SIZE = 18
-local CELL_GAP = 4
+local HEATMAP_WEEKS = 30
+local CELL_SIZE = 12
+local CELL_GAP = 2
+local AXIS_WIDTH = 24
 
 local function tr(key)
     return noctalia.tr(key)
@@ -72,11 +73,12 @@ local function focusSection(data, uiState, actions)
                 }),
             }
             if firstTag then
+                local style = Model.tagStyle(firstTag)
                 rowItems[#rowItems + 1] = ui.box({
                     width = 8,
                     height = 8,
                     radius = 4,
-                    fill = firstTag.color,
+                    fill = style.swatch,
                     tooltip = firstTag.name,
                 })
             end
@@ -432,63 +434,77 @@ local function heatmapCard(data, uiState, actions)
         })
     end
 
-    -- Month labels row aligned across the 20 week columns
-    local monthNodes = { ui.box({ width = 14, height = 12 }) }
-    for _, wk in ipairs(hm.weeks) do
-        monthNodes[#monthNodes + 1] = ui.column({ width = CELL_SIZE, align = "start" }, {
+    -- Month labels spanning across each month's week columns so labels never clip
+    local monthNodes = { ui.box({ width = AXIS_WIDTH - CELL_GAP, height = 1, fill = "on_surface/0" }) }
+    local wIdx = 1
+    while wIdx <= #hm.weeks do
+        local span = 1
+        while wIdx + span <= #hm.weeks and hm.weeks[wIdx + span].monthLabel == "" do
+            span += 1
+        end
+        local text = hm.weeks[wIdx].monthLabel
+        if span < 2 then
+            text = ""
+        end
+        monthNodes[#monthNodes + 1] = ui.column({
+            width = span * CELL_SIZE + (span - 1) * CELL_GAP,
+            align = "start",
+        }, {
             ui.label({
-                text = wk.monthLabel,
+                text = text,
                 fontSize = 9,
                 color = "on_surface_variant",
+                maxLines = 1,
             }),
         })
+        wIdx += span
     end
 
-    -- Weekday labels column (M, W, F)
-    local dayNames = { "M", "", "W", "", "F", "", "" }
-    local dayAxis = {}
-    for _, dn in ipairs(dayNames) do
-        dayAxis[#dayAxis + 1] = ui.column({ width = 14, height = CELL_SIZE, align = "end", justify = "center" }, {
-            ui.label({ text = dn, fontSize = 9, color = "on_surface_variant" }),
-        })
-    end
-
-    local gridCols = { ui.column({ gap = CELL_GAP }, dayAxis) }
-    for _, wk in ipairs(hm.weeks) do
-        local colCells = {}
-        for _, cell in ipairs(wk.days) do
-            local isSelected = (not cell.isFuture) and (selectedDay == cell.dateKey)
-            local props = {
-                key = "hm-" .. cell.dateKey,
-                width = CELL_SIZE,
-                height = CELL_SIZE,
-                radius = 4,
-                tooltip = cell.tooltip,
-            }
+    -- Compact row-major grid (Mon/Wed/Fri labels + 30 weeks of crisp 12px clickable tiles)
+    local dayNames = { "Mon", "", "Wed", "", "Fri", "", "" }
+    local gridRows = { ui.row({ gap = CELL_GAP }, monthNodes) }
+    for wd = 1, 7 do
+        local rowCells = {
+            ui.column({ width = AXIS_WIDTH - CELL_GAP, height = CELL_SIZE, justify = "center" }, {
+                ui.label({ text = dayNames[wd], fontSize = 9, color = "on_surface_variant" }),
+            }),
+        }
+        for _, wk in ipairs(hm.weeks) do
+            local cell = wk.days[wd]
             if cell.isFuture then
-                props.fill = Heatmap.LEVEL_FILLS[1]
-                props.opacity = 0.22
-                colCells[#colCells + 1] = ui.box(props)
+                rowCells[#rowCells + 1] = ui.box({
+                    width = CELL_SIZE,
+                    height = CELL_SIZE,
+                    fill = "on_surface/0",
+                })
             else
-                props.fill = Heatmap.LEVEL_FILLS[(cell.level or 0) + 1] or Heatmap.LEVEL_FILLS[1]
-                if isSelected then
-                    props.border = "on_surface"
-                    props.borderWidth = 2
-                elseif cell.isToday then
-                    props.border = "primary"
-                    props.borderWidth = 1.5
-                elseif cell.level == 0 then
-                    props.border = "outline_variant/0.35"
-                    props.borderWidth = 1
-                end
+                local isSelected = selectedDay == cell.dateKey
                 local dateKey = cell.dateKey
-                props.onClick = function()
-                    actions.selectHeatmapDay(dateKey)
+                local borderColor = nil
+                local borderW = nil
+                if isSelected then
+                    borderColor = "on_surface"
+                    borderW = 1.5
+                elseif cell.isToday then
+                    borderColor = "primary"
+                    borderW = 1
                 end
-                colCells[#colCells + 1] = ui.column(props, {})
+                rowCells[#rowCells + 1] = ui.column({
+                    key = "hm-" .. dateKey,
+                    width = CELL_SIZE,
+                    height = CELL_SIZE,
+                    radius = 3,
+                    fill = Heatmap.LEVEL_FILLS[(cell.level or 0) + 1] or Heatmap.LEVEL_FILLS[1],
+                    border = borderColor,
+                    borderWidth = borderW,
+                    tooltip = cell.tooltip,
+                    onClick = function()
+                        actions.selectHeatmapDay(dateKey)
+                    end,
+                }, {})
             end
         end
-        gridCols[#gridCols + 1] = ui.column({ gap = CELL_GAP }, colCells)
+        gridRows[#gridRows + 1] = ui.row({ gap = CELL_GAP }, rowCells)
     end
 
     local legendNodes = {
@@ -496,12 +512,10 @@ local function heatmapCard(data, uiState, actions)
     }
     for i = 1, 5 do
         legendNodes[#legendNodes + 1] = ui.box({
-            width = 11,
-            height = 11,
+            width = 10,
+            height = 10,
             radius = 2,
             fill = Heatmap.LEVEL_FILLS[i],
-            border = (i == 1) and "outline_variant/0.4" or nil,
-            borderWidth = (i == 1) and 1 or 0,
         })
     end
     legendNodes[#legendNodes + 1] = ui.label({ text = tr("daily.more"), fontSize = 10, color = "on_surface_variant" })
@@ -527,10 +541,7 @@ local function heatmapCard(data, uiState, actions)
             kpiBox(tr("daily.kpi_week"), tostring(hm.weekActions), false),
             kpiBox(tr("daily.kpi_active"), tostring(hm.activeDays) .. "d", false),
         }),
-        ui.column({ gap = 3, align = "center" }, {
-            ui.row({ gap = CELL_GAP }, monthNodes),
-            ui.row({ gap = CELL_GAP }, gridCols),
-        }),
+        ui.column({ gap = CELL_GAP, align = "center" }, gridRows),
         ui.row({ align = "center", gap = 4 }, {
             ui.label({ text = tr("daily.click_day_hint"), fontSize = 10, color = "on_surface_variant", flexGrow = 1 }),
             ui.row({ gap = 3, align = "center" }, legendNodes),

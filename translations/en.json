@@ -138,6 +138,7 @@
     "motto_placeholder": "e.g. DO YOUR BEST AND TRUST ALLAH",
     "tags_title": "Category Tags",
     "tag_placeholder": "New tag (e.g. WORK, DEEN)...",
+    "cycle_tone_hint": "Click to cycle theme tone (Primary, Secondary, Tertiary, Alert, Muted)",
     "backup_title": "JSON Backup & Restore",
     "backup_hint": "Pure-Luau local backup. Importing snapshots your current state to state.pre_import.json first.",
     "export": "Export JSON",

@@ -60,10 +60,10 @@ end
 
 -- Native Noctalia semantic ramp (level 0..4)
 Heatmap.LEVEL_FILLS = {
-    "surface_container/0.55",
+    "on_surface/0.07",
     "primary/0.28",
-    "primary/0.50",
-    "primary/0.75",
+    "primary/0.48",
+    "primary/0.72",
     "primary",
 }
 

@@ -10,16 +10,30 @@ Model.CARD_WEIGHT = 2
 Model.SUBTASK_WEIGHT = 1
 Model.HABIT_WEIGHT = 1
 
-Model.TAG_PALETTE = {
-    "#3B82F6", -- Blue
-    "#22C55E", -- Green
-    "#A855F7", -- Purple
-    "#F59E0B", -- Amber
-    "#EF4444", -- Red
-    "#06B6D4", -- Cyan
-    "#EC4899", -- Pink
-    "#64748B", -- Slate
+Model.TAG_TONES = {
+    { id = "primary",   label = "Primary",   fill = "primary/0.18",    border = "primary/0.40",         text = "primary",            swatch = "primary" },
+    { id = "secondary", label = "Secondary", fill = "secondary/0.18",  border = "secondary/0.40",       text = "secondary",          swatch = "secondary" },
+    { id = "tertiary",  label = "Tertiary",  fill = "tertiary/0.18",   border = "tertiary/0.40",        text = "tertiary",           swatch = "tertiary" },
+    { id = "error",     label = "Alert",     fill = "error/0.18",      border = "error/0.40",           text = "error",              swatch = "error" },
+    { id = "neutral",   label = "Muted",     fill = "on_surface/0.10", border = "outline_variant/0.50", text = "on_surface_variant", swatch = "on_surface_variant" },
 }
+
+local TAG_TONE_MAP = {}
+for _, tone in ipairs(Model.TAG_TONES) do
+    TAG_TONE_MAP[tone.id] = tone
+end
+
+function Model.normalizeTagColor(color)
+    if type(color) == "string" and TAG_TONE_MAP[color] then
+        return color
+    end
+    return "primary"
+end
+
+function Model.tagStyle(tagOrColor)
+    local key = type(tagOrColor) == "table" and tagOrColor.color or tagOrColor
+    return TAG_TONE_MAP[Model.normalizeTagColor(key)] or Model.TAG_TONES[1]
+end
 
 local idSeq = 0
 
@@ -189,9 +203,8 @@ function Model.newState()
         lastDate = today,
         motto = "",
         tags = {
-            { id = "tag_work", name = "WORK", color = "#3B82F6" },
-            { id = "tag_personal", name = "PERSONAL", color = "#22C55E" },
-            { id = "tag_prep", name = "PREP", color = "#A855F7" },
+            { id = "tag_work", name = "WORK", color = "primary" },
+            { id = "tag_personal", name = "PERSONAL", color = "primary" },
         },
         columns = {
             { id = "col_todo", name = "TODO", role = "normal", wipLimit = 0 },
@@ -246,10 +259,14 @@ function Model.ensureSchema(raw)
                 seenTag[tag.id] = true
                 local name = Model.trim(tag.name)
                 if name ~= "" then
+                    local normColor = Model.normalizeTagColor(tag.color)
+                    if normColor ~= tag.color then
+                        migrated = true
+                    end
                     cleanTags[#cleanTags + 1] = {
                         id = tag.id,
                         name = name,
-                        color = (type(tag.color) == "string" and tag.color ~= "") and tag.color or "#3B82F6",
+                        color = normColor,
                     }
                 end
             end
@@ -1132,14 +1149,30 @@ function Model.addTag(state, name, color)
     if existing then
         return existing
     end
-    local paletteColor = Model.TAG_PALETTE[(#state.tags % #Model.TAG_PALETTE) + 1]
     local tag = {
         id = Model.newId("tag"),
         name = clean,
-        color = (type(color) == "string" and color ~= "") and color or paletteColor,
+        color = Model.normalizeTagColor(color),
     }
     state.tags[#state.tags + 1] = tag
     return tag
+end
+
+function Model.cycleTagColor(state, tagId)
+    local tag = Model.getTag(state, tagId)
+    if not tag then
+        return false
+    end
+    local cur = Model.normalizeTagColor(tag.color)
+    for i, tone in ipairs(Model.TAG_TONES) do
+        if tone.id == cur then
+            local nextTone = Model.TAG_TONES[(i % #Model.TAG_TONES) + 1]
+            tag.color = nextTone.id
+            return true
+        end
+    end
+    tag.color = "primary"
+    return true
 end
 
 function Model.deleteTag(state, tagId)

@@ -99,13 +99,14 @@ local function tagsBar(data, card, uiState, actions)
     }
     for _, tag in ipairs(data.tags) do
         local attached = hasTag(card, tag.id)
+        local style = Model.tagStyle(tag)
         items[#items + 1] = ui.button({
             key = "dtag-" .. tag.id .. (attached and "-on" or ""),
             text = (attached and "✓ " or "+ ") .. tag.name,
             controlSize = "sm",
-            customFill = attached and tag.color or nil,
-            customBorder = attached and tag.color or nil,
-            customText = attached and "#FFFFFF" or nil,
+            customFill = attached and style.fill or nil,
+            customBorder = attached and style.border or nil,
+            customText = attached and style.text or nil,
             variant = attached and "primary" or "outline",
             onClick = function()
                 actions.toggleCardTag(card.id, tag.id)

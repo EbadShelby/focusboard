@@ -53,8 +53,9 @@ local function tagsCard(data, uiState, actions)
     local tagRows = {}
     for _, tag in ipairs(data.tags) do
         local armed = uiState.pendingDeleteKey == ("tag:" .. tag.id)
+        local style = Model.tagStyle(tag)
         tagRows[#tagRows + 1] = ui.row({
-            key = "mtag-" .. tag.id,
+            key = "mtag-" .. tag.id .. "-" .. style.id,
             gap = 8,
             align = "center",
             paddingH = 8,
@@ -62,7 +63,18 @@ local function tagsCard(data, uiState, actions)
             radius = 8,
             fill = "surface_container/0.45",
         }, {
-            ui.box({ width = 14, height = 14, radius = 4, fill = tag.color }),
+            ui.button({
+                key = "mtag-tone-" .. tag.id .. "-" .. style.id,
+                text = style.label,
+                controlSize = "sm",
+                customFill = style.fill,
+                customBorder = style.border,
+                customText = style.text,
+                tooltip = tr("manage.cycle_tone_hint"),
+                onClick = function()
+                    actions.cycleTagColor(tag.id)
+                end,
+            }),
             ui.label({ text = tag.name, fontSize = 13, color = "on_surface", flexGrow = 1 }),
             ui.button({
                 key = "mtag-del-" .. tag.id .. (armed and "-arm" or ""),
@@ -78,19 +90,19 @@ local function tagsCard(data, uiState, actions)
     end
 
     local swatches = {}
-    for _, hex in ipairs(Model.TAG_PALETTE) do
-        local selected = (uiState.newTagColor or Model.TAG_PALETTE[1]) == hex
+    local activeTone = Model.normalizeTagColor(uiState.newTagColor)
+    for _, tone in ipairs(Model.TAG_TONES) do
+        local selected = activeTone == tone.id
         swatches[#swatches + 1] = ui.button({
-            key = "swatch-" .. hex .. (selected and "-on" or ""),
-            text = selected and "✓" or " ",
-            width = 26,
-            height = 24,
+            key = "tone-" .. tone.id .. (selected and "-on" or ""),
+            text = (selected and "✓ " or "") .. tone.label,
             controlSize = "sm",
-            customFill = hex,
-            customBorder = selected and "#FFFFFF" or hex,
-            customText = "#FFFFFF",
+            customFill = selected and tone.fill or nil,
+            customBorder = selected and tone.border or nil,
+            customText = selected and tone.text or nil,
+            variant = selected and "primary" or "ghost",
             onClick = function()
-                actions.setNewTagColor(hex)
+                actions.setNewTagColor(tone.id)
             end,
         })
     end
