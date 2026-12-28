@@ -11,6 +11,7 @@ Board.DRAG_TYPE = "focusboard-card"
 local PANEL_WIDTH = 980 -- keep synced with [[panel]] width in plugin.toml
 local PANEL_PADDING = 14
 local COLUMN_COUNT = 3
+local DONE_VISIBLE_LIMIT = 5
 local COLUMN_GAP = 10
 local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
@@ -21,8 +22,16 @@ local DONE_GREEN_FILL = "#57D18C2E"
 local DONE_GREEN_LINE = "#57D18C99"
 local DONE_GREEN_BORDER = "#57D18C48"
 
-local function tr(key)
-    return noctalia.tr(key)
+local function tr(key, fallback)
+    local val = noctalia.tr(key)
+    if (val == nil or val == "" or val == key) and fallback ~= nil then
+        return fallback
+    end
+    return val
+end
+
+local function isEditing(uiState, kind, id)
+    return uiState.editing ~= nil and uiState.editing.kind == kind and uiState.editing.id == id
 end
 
 local function columnInnerWidth()
@@ -277,7 +286,7 @@ local function columnHeader(column, cards, uiState)
             }),
             ui.column({
                 fill = overWip and "error" or accent.badgeFill,
-                radius = 999,
+                radius = 6,
                 paddingH = 7,
                 paddingV = 1,
                 tooltip = overWip and tr("board.wip_exceeded") or nil,
@@ -296,12 +305,37 @@ end
 
 local function columnNode(data, column, uiState, actions, nowSec)
     local cards = Model.cardsInColumn(data, column.id)
+    local isDoneCol = column.role == "done"
+    local collapsedCount = 0
+    local visibleLimit = #cards
+    if isDoneCol and #cards > DONE_VISIBLE_LIMIT and not uiState.showAllDone then
+        visibleLimit = DONE_VISIBLE_LIMIT
+        collapsedCount = #cards - DONE_VISIBLE_LIMIT
+    end
+
     local cardNodes = {}
-    for i, card in ipairs(cards) do
+    for i = 1, visibleLimit do
+        local card = cards[i]
         cardNodes[#cardNodes + 1] = insertionZone(column, i)
         cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec)
     end
-    cardNodes[#cardNodes + 1] = insertionZone(column, #cards + 1)
+    cardNodes[#cardNodes + 1] = insertionZone(column, visibleLimit + 1)
+
+    if isDoneCol and #cards > DONE_VISIBLE_LIMIT then
+        local expanded = uiState.showAllDone == true
+        local label = expanded
+            and tr("board.show_less", "Show less")
+            or string.format(tr("board.show_more", "Show %d more"), collapsedCount)
+        cardNodes[#cardNodes + 1] = ui.button({
+            key = "done-more-" .. (expanded and "on" or "off"),
+            glyph = expanded and "chevron-up" or "chevron-down",
+            text = label,
+            variant = "ghost",
+            controlSize = "sm",
+            opacity = 0.72,
+            onClick = actions.toggleShowAllDone,
+        })
+    end
 
     if #cards == 0 then
         local emptyHint = (column.role == "done") and tr("board.empty_done") or tr("board.empty_col")
@@ -318,25 +352,65 @@ local function columnNode(data, column, uiState, actions, nowSec)
     end
 
     local footerNodes = {}
-    if column.role == "done" and #cards > 0 then
+    if column.role == "done" then
+        if #cards > 0 then
+            footerNodes[#footerNodes + 1] = ui.button({
+                key = "archive-done-" .. column.id,
+                glyph = "archive",
+                text = string.format(tr("board.archive_done"), #cards),
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = 0.72,
+                tooltip = tr("board.archive_done_hint"),
+                onClick = actions.archiveDoneNow,
+            })
+        end
+    elseif isEditing(uiState, "addCard", column.id) then
+        footerNodes[#footerNodes + 1] = ui.row({ key = "add-row-" .. column.id, gap = 4, align = "center" }, {
+            ui.input({
+                key = "quick-add-" .. column.id .. "-" .. tostring(uiState.inputRev),
+                placeholder = tr("board.add_card_placeholder"),
+                controlSize = "sm",
+                focus = true,
+                flexGrow = 1,
+                onSubmit = function(text)
+                    actions.addCard(column.id, text)
+                end,
+            }),
+            ui.button({
+                glyph = "close",
+                variant = "ghost",
+                controlSize = "sm",
+                tooltip = tr("common.cancel"),
+                onClick = actions.cancelEdit,
+            }),
+        })
+    else
         footerNodes[#footerNodes + 1] = ui.button({
-            key = "archive-done-" .. column.id,
-            glyph = "archive",
-            text = string.format(tr("board.archive_done"), #cards),
-            variant = "outline",
+            key = "open-add-" .. column.id,
+            glyph = "plus",
+            text = tr("board.add_task_btn", "Add task"),
+            variant = "ghost",
             controlSize = "sm",
-            tooltip = tr("board.archive_done_hint"),
-            onClick = actions.archiveDoneNow,
+            contentAlign = "start",
+            opacity = 0.62,
+            onClick = function()
+                actions.beginEdit("addCard", column.id)
+            end,
         })
     end
 
-    footerNodes[#footerNodes + 1] = ui.input({
-        key = "quick-add-" .. column.id .. "-" .. tostring(uiState.inputRev),
-        placeholder = tr("board.add_card_placeholder"),
-        onSubmit = function(text)
-            actions.addCard(column.id, text)
-        end,
-    })
+    local colChildren = {
+        columnHeader(column, cards, uiState),
+        ui.scroll({
+            flexGrow = 1,
+            gap = 4,
+            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId) or nil,
+        }, cardNodes),
+    }
+    if #footerNodes > 0 then
+        colChildren[#colChildren + 1] = ui.column({ gap = 4 }, footerNodes)
+    end
 
     local accent = columnAccent(column.role)
     return ui.dropZone({
@@ -351,15 +425,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
         border = accent.colBorder,
         borderWidth = 1,
         flexGrow = 1,
-    }, {
-        columnHeader(column, cards, uiState),
-        ui.scroll({
-            flexGrow = 1,
-            gap = 4,
-            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId) or nil,
-        }, cardNodes),
-        ui.column({ gap = 6 }, footerNodes),
-    })
+    }, colChildren)
 end
 
 function Board.render(data, uiState, actions)

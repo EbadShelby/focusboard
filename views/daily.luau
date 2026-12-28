@@ -1,5 +1,5 @@
 --!nonstrict
--- Tab 2: Recurring Daily Habits, 30-week GitHub Consistency Heatmap (All / Tasks / Dailies),
+-- Tab 2: Recurring Daily Habits, 30-week GitHub Consistency Heatmap,
 -- and clickable Day Inspector.
 
 local Model = require("../lib/model.luau")
@@ -13,8 +13,12 @@ local CELL_SIZE = 12
 local CELL_GAP = 2
 local AXIS_WIDTH = 24
 
-local function tr(key)
-    return noctalia.tr(key)
+local function tr(key, fallback)
+    local val = noctalia.tr(key)
+    if (val == nil or val == "" or val == key) and fallback ~= nil then
+        return fallback
+    end
+    return val
 end
 
 local function daysContain(days, d)
@@ -58,7 +62,7 @@ local function habitForm(uiState, actions)
         ui.input({
             key = "habit-title-in-" .. tostring(uiState.habitFormRev),
             value = uiState.habitFormTitle,
-            placeholder = tr("daily.habit_placeholder"),
+            placeholder = tr("daily.habit_input_placeholder", "Habit name..."),
             focus = true,
             onChange = actions.setHabitFormTitle,
             onSubmit = actions.submitHabitForm,
@@ -152,7 +156,7 @@ local function habitRow(habit, isOffDay, uiState, actions)
             gap = 2,
             align = "center",
             fill = "primary/0.16",
-            radius = 999,
+            radius = 6,
             paddingH = 6,
             paddingV = 1,
             tooltip = string.format("Streak: %d (Best: %d)", habit.streak, habit.bestStreak or habit.streak),
@@ -316,22 +320,8 @@ local function kpiBox(label, valueText, highlight)
 end
 
 local function heatmapCard(data, uiState, actions)
-    local filter = uiState.heatmapFilter or "all"
-    local hm = Heatmap.build(data, HEATMAP_WEEKS, filter)
+    local hm = Heatmap.build(data, HEATMAP_WEEKS)
     local selectedDay = uiState.selectedDay or hm.todayKey
-
-    local function filterPill(val, label)
-        local active = filter == val
-        return ui.button({
-            key = "hm-filter-" .. val .. (active and "-on" or ""),
-            text = label,
-            variant = active and "primary" or "ghost",
-            controlSize = "sm",
-            onClick = function()
-                actions.setHeatmapFilter(val)
-            end,
-        })
-    end
 
     -- Month labels spanning across each month's week columns so labels never clip
     local monthNodes = { ui.box({ width = AXIS_WIDTH - CELL_GAP, height = 1, fill = "on_surface/0" }) }
@@ -430,15 +420,10 @@ local function heatmapCard(data, uiState, actions)
         ui.row({ align = "center", gap = 6 }, {
             ui.glyph({ name = "calendar-stats", size = 15, color = "primary" }),
             ui.label({ text = tr("daily.heatmap_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
-            filterPill("all", tr("common.all")),
-            filterPill("tasks", tr("daily.filter_tasks")),
-            filterPill("dailies", tr("daily.filter_dailies")),
         }),
         ui.row({ gap = 6 }, {
             kpiBox(tr("daily.kpi_streak"), tostring(hm.currentStreak) .. "d", hm.currentStreak > 0),
             kpiBox(tr("daily.kpi_best"), tostring(hm.bestStreak) .. "d", false),
-            kpiBox(tr("daily.kpi_week"), tostring(hm.weekActions), false),
-            kpiBox(tr("daily.kpi_active"), tostring(hm.activeDays) .. "d", false),
         }),
         ui.column({ gap = CELL_GAP, align = "center" }, gridRows),
         ui.row({ align = "center", gap = 4 }, {
@@ -448,9 +433,8 @@ local function heatmapCard(data, uiState, actions)
     }), selectedDay, hm.todayKey
 end
 
-local function inspectorCard(data, selectedDay, todayKey, uiState, actions)
-    local filter = uiState.heatmapFilter or "all"
-    local entries = Heatmap.dayEntries(data, selectedDay, filter)
+local function inspectorCard(data, selectedDay, todayKey, actions)
+    local entries = Heatmap.dayEntries(data, selectedDay)
     local isToday = selectedDay == todayKey
 
     local headerNodes = {
@@ -574,7 +558,7 @@ function Daily.render(data, uiState, actions)
         }),
         ui.column({ flexGrow = 1, gap = 10 }, {
             hmNode,
-            inspectorCard(data, selectedDay, todayKey, uiState, actions),
+            inspectorCard(data, selectedDay, todayKey, actions),
         }),
     })
 end

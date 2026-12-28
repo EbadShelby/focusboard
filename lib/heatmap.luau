@@ -1,20 +1,11 @@
 --!nonstrict
--- GitHub-style consistency heatmap data builder with filterable categories and streak metrics.
+-- GitHub-style consistency heatmap data builder and streak metrics.
 
 local Model = require("./model.luau")
 
 local Heatmap = {}
 
-local function matchesFilter(entry, filter)
-    if filter == "tasks" then
-        return entry.kind == "card" or entry.kind == "subtask"
-    elseif filter == "dailies" then
-        return entry.kind == "habit"
-    end
-    return true
-end
-
-function Heatmap.dayEntries(state, dateKey, filter)
+function Heatmap.dayEntries(state, dateKey)
     local bucket = state.activity and state.activity[dateKey]
     if not bucket or type(bucket.entries) ~= "table" then
         return {}, 0
@@ -22,10 +13,8 @@ function Heatmap.dayEntries(state, dateKey, filter)
     local out = {}
     local score = 0
     for _, e in ipairs(bucket.entries) do
-        if matchesFilter(e, filter) then
-            out[#out + 1] = e
-            score += (tonumber(e.weight) or 1)
-        end
+        out[#out + 1] = e
+        score += (tonumber(e.weight) or 1)
     end
     table.sort(out, function(a, b)
         return (a.at or 0) > (b.at or 0)
@@ -33,28 +22,17 @@ function Heatmap.dayEntries(state, dateKey, filter)
     return out, score
 end
 
-function Heatmap.scoreToLevel(score, filter)
+function Heatmap.scoreToLevel(score)
     if score <= 0 then
         return 0
-    end
-    if filter == "dailies" then
-        if score == 1 then return 1
-        elseif score == 2 then return 2
-        elseif score <= 4 then return 3
-        else return 4
-        end
-    elseif filter == "tasks" then
-        if score <= 1 then return 1
-        elseif score <= 3 then return 2
-        elseif score <= 5 then return 3
-        else return 4
-        end
+    elseif score <= 2 then
+        return 1
+    elseif score <= 4 then
+        return 2
+    elseif score <= 7 then
+        return 3
     else
-        if score <= 2 then return 1
-        elseif score <= 4 then return 2
-        elseif score <= 7 then return 3
-        else return 4
-        end
+        return 4
     end
 end
 
@@ -67,9 +45,8 @@ Heatmap.LEVEL_FILLS = {
     "primary",
 }
 
-function Heatmap.build(state, numWeeks, filter)
-    local weeksCount = numWeeks or 20
-    local mode = filter or "all"
+function Heatmap.build(state, numWeeks)
+    local weeksCount = numWeeks or 30
     local todayNoon = Model.noonForTimestamp()
     local todayKey = os.date("%Y-%m-%d", todayNoon)
     local nowT = os.date("*t", todayNoon)
@@ -95,8 +72,8 @@ function Heatmap.build(state, numWeeks, filter)
             local entries, score = {}, 0
             local level = -1
             if not isFuture then
-                entries, score = Heatmap.dayEntries(state, key, mode)
-                level = Heatmap.scoreToLevel(score, mode)
+                entries, score = Heatmap.dayEntries(state, key)
+                level = Heatmap.scoreToLevel(score)
                 if #entries > 0 then
                     activeDays += 1
                     totalActions += #entries
@@ -149,7 +126,7 @@ function Heatmap.build(state, numWeeks, filter)
     for offset = 0, 364 do
         local ts = todayNoon - (offset * 86400)
         local key = os.date("%Y-%m-%d", ts)
-        local entries = Heatmap.dayEntries(state, key, mode)
+        local entries = Heatmap.dayEntries(state, key)
         local active = #entries > 0
         if offset == 0 then
             if active then
@@ -168,7 +145,7 @@ function Heatmap.build(state, numWeeks, filter)
     for offset = 364, 0, -1 do
         local ts = todayNoon - (offset * 86400)
         local key = os.date("%Y-%m-%d", ts)
-        local entries = Heatmap.dayEntries(state, key, mode)
+        local entries = Heatmap.dayEntries(state, key)
         if #entries > 0 then
             run += 1
             if run > bestStreak then

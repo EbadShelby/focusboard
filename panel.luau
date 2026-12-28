@@ -4,7 +4,6 @@
 
 local Model = require("./lib/model.luau")
 local Storage = require("./lib/storage.luau")
-local Heatmap = require("./lib/heatmap.luau")
 local BoardView = require("./views/board.luau")
 local DetailView = require("./views/detail.luau")
 local DailyView = require("./views/daily.luau")
@@ -26,6 +25,7 @@ local uiState = {
     manageOpen = false,
     editing = nil,
     inputRev = 1,
+    showAllDone = false,
     revealCardId = nil,
     revealSubtaskId = nil,
     detailMode = "preview", -- "preview" | "edit"
@@ -37,7 +37,6 @@ local uiState = {
     habitFormTitle = "",
     habitFormDays = { 1, 2, 3, 4, 5, 6, 7 },
     showOffDayHabits = false,
-    heatmapFilter = "all", -- "all" | "tasks" | "dailies"
     selectedDay = nil,
 
     -- Manage state
@@ -145,6 +144,7 @@ function actions.selectTab(tabName)
     uiState.openCardId = nil
     uiState.manageOpen = false
     uiState.editing = nil
+    uiState.showAllDone = false
     uiState.pendingDeleteKey = nil
     render()
 end
@@ -220,6 +220,11 @@ function actions.addCard(colId, title)
     render()
 end
 
+function actions.toggleShowAllDone()
+    uiState.showAllDone = not uiState.showAllDone
+    render()
+end
+
 function actions.archiveDoneNow()
     local snap = snapshotJson()
     local count = Model.archiveDoneCards(data, 0)
@@ -273,39 +278,6 @@ end
 
 function actions.toggleCardTag(cardId, tagId)
     if Model.toggleCardTag(data, cardId, tagId) then
-        persist()
-    end
-    render()
-end
-
-function actions.quickCreateTagForCard(cardId, text)
-    local tag = Model.addTag(data, text)
-    if tag then
-        Model.toggleCardTag(data, cardId, tag.id)
-        persist()
-    end
-    uiState.editing = nil
-    uiState.inputRev += 1
-    render()
-end
-
-function actions.moveCardToColumnIndex(cardId, pos)
-    local idx = (tonumber(pos) or -1) + 1
-    local col = data.columns[idx]
-    if col then
-        local ok, info = Model.moveCard(data, cardId, col.id, nil)
-        if ok then
-            persist()
-            if info and not info.wasDone and info.isNowDone then
-                Storage.playDoneSound(uiState.completionSound)
-            end
-        end
-    end
-    render()
-end
-
-function actions.shiftCard(cardId, delta)
-    if Model.shiftCard(data, cardId, delta) then
         persist()
     end
     render()
@@ -482,11 +454,6 @@ function actions.toggleShowOffDays()
     render()
 end
 
-function actions.setHeatmapFilter(val)
-    uiState.heatmapFilter = val
-    render()
-end
-
 function actions.selectHeatmapDay(dateKey)
     uiState.selectedDay = dateKey
     render()
@@ -607,24 +574,13 @@ function actions.importBackup()
     render()
 end
 
-function actions.forceRolloverCheck()
-    local rolled = Model.checkMidnightRollover(data, rolloverOpts())
-    if rolled then
-        persist()
-        showToast(tr("toast.rollover_done"), nil)
-    else
-        showToast(tr("toast.rollover_uptodate"), nil)
-    end
-    render()
-end
-
 function actions.setWipeText(text)
     uiState.wipeText = text or ""
     render()
 end
 
 function actions.resetAllData()
-    if uiState.wipeText ~= "RESET" then
+    if uiState.wipeText ~= "Reset All Data" and uiState.wipeText ~= "RESET" then
         return
     end
     local snap = snapshotJson()
@@ -639,26 +595,12 @@ end
 
 -- Header bar & Toast rendering
 local function headerBar()
-    local doingCount = Model.activeDoingCount(data)
-    local dailyDone, dailyTotal = Model.dailyProgress(data)
-    local hm = Heatmap.build(data, 16, "all")
-
     local titleText = (type(data.motto) == "string" and data.motto ~= "") and data.motto or "FocusBoard"
-    local statsParts = {
-        tostring(doingCount) .. " " .. tr("header.doing"),
-    }
-    if dailyTotal > 0 then
-        statsParts[#statsParts + 1] = string.format("✓ %d/%d %s", dailyDone, dailyTotal, tr("header.daily"))
-    end
-    if (hm.currentStreak or 0) > 0 then
-        statsParts[#statsParts + 1] = string.format("🔥 %dd", hm.currentStreak)
-    end
-
     local boardActive = (uiState.activeTab == "board") and (not uiState.manageOpen)
     local dailyActive = (uiState.activeTab == "daily") and (not uiState.manageOpen)
 
     local rightNodes = {
-        ui.row({ gap = 4, align = "center", fill = "surface_container/0.45", radius = 999, padding = 3 }, {
+        ui.row({ gap = 4, align = "center", fill = "surface_container/0.45", radius = 8, padding = 3 }, {
             ui.button({
                 key = "tab-board" .. (boardActive and "-on" or ""),
                 glyph = "layout-kanban",
@@ -708,22 +650,14 @@ local function headerBar()
     end
 
     return ui.row({ key = "panel-header", align = "center", gap = 10 }, {
-        ui.column({ flexGrow = 1, gap = 1 }, {
-            ui.label({
-                text = titleText,
-                fontSize = 15,
-                fontWeight = "bold",
-                color = "on_surface",
-                maxWidth = 460,
-                maxLines = 1,
-            }),
-            ui.label({
-                text = table.concat(statsParts, "  ·  "),
-                fontSize = 11,
-                color = "on_surface_variant",
-                maxWidth = 460,
-                maxLines = 1,
-            }),
+        ui.label({
+            text = titleText,
+            fontSize = 16,
+            fontWeight = "bold",
+            color = "on_surface",
+            maxWidth = 480,
+            maxLines = 1,
+            flexGrow = 1,
         }),
         ui.row({ gap = 6, align = "center" }, rightNodes),
     })
@@ -880,6 +814,7 @@ function onOpen(context)
     uiState.openCardId = nil
     uiState.manageOpen = false
     uiState.editing = nil
+    uiState.showAllDone = false
     uiState.pendingDeleteKey = nil
     uiState.selectedDay = Model.todayKey()
     uiState.inputRev += 1

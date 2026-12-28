@@ -62,7 +62,7 @@ end
 function Storage.publishSummary(state)
     local dailyDone, dailyTotal = Model.dailyProgress(state)
     local doingCount = Model.activeDoingCount(state)
-    local hm = Heatmap.build(state, 16, "all")
+    local hm = Heatmap.build(state, 16)
     local todayBucket = state.activity and state.activity[Model.todayKey()]
     local todayCount = (todayBucket and todayBucket.entries) and #todayBucket.entries or 0
 

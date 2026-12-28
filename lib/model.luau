@@ -153,7 +153,13 @@ function Model.formatTime(ts)
     if type(ts) ~= "number" or ts <= 0 then
         return ""
     end
-    return os.date("%H:%M", ts)
+    local t = os.date("*t", ts)
+    local h = t.hour % 12
+    if h == 0 then
+        h = 12
+    end
+    local suffix = (t.hour >= 12) and "PM" or "AM"
+    return string.format("%d:%02d %s", h, t.min, suffix)
 end
 
 function Model.normalizeDays(days)
@@ -758,7 +764,8 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
         end
     end
 
-    local insertPos = #siblings + 1
+    -- Newly completed tasks default to the top of DONE so the latest wins stay visible.
+    local insertPos = (targetCol.role == "done" and not wasDone) and 1 or (#siblings + 1)
     if type(slotIndex) == "number" then
         -- slotIndex is 1-based pre-removal position in the visual list
         local rawList = Model.cardsInColumn(state, targetColId)

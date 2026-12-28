@@ -5,8 +5,12 @@ local Model = require("../lib/model.luau")
 
 local Manage = {}
 
-local function tr(key)
-    return noctalia.tr(key)
+local function tr(key, fallback)
+    local val = noctalia.tr(key)
+    if (val == nil or val == "" or val == key) and fallback ~= nil then
+        return fallback
+    end
+    return val
 end
 
 local function mottoCard(data, uiState, actions)
@@ -32,7 +36,7 @@ local function mottoCard(data, uiState, actions)
             ui.input({
                 key = "motto-input-" .. tostring(uiState.manageRev),
                 value = uiState.mottoDraft,
-                placeholder = tr("manage.motto_placeholder"),
+                placeholder = tr("manage.motto_input_placeholder", "Board title or motto..."),
                 flexGrow = 1,
                 onChange = actions.setMottoDraft,
                 onSubmit = actions.saveMotto,
@@ -126,7 +130,7 @@ local function tagsCard(data, uiState, actions)
             ui.input({
                 key = "new-tag-name-" .. tostring(uiState.manageRev),
                 value = uiState.newTagName,
-                placeholder = tr("manage.tag_placeholder"),
+                placeholder = tr("manage.tag_input_placeholder", "New tag name..."),
                 flexGrow = 1,
                 onChange = actions.setNewTagName,
                 onSubmit = actions.createTag,
@@ -150,10 +154,10 @@ local function backupCard(uiState, actions)
     local nodes = {
         ui.row({ align = "center", gap = 6 }, {
             ui.glyph({ name = "file-export", size = 15, color = "primary" }),
-            ui.label({ text = tr("manage.backup_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            ui.label({ text = tr("manage.backup_heading", "Backup & Restore"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
         }),
         ui.label({
-            text = tr("manage.backup_hint"),
+            text = tr("manage.backup_desc", "Save or restore your tasks, habits, and history locally. A safety copy is saved before importing."),
             fontSize = 11,
             color = "on_surface_variant",
             maxWidth = 440,
@@ -167,14 +171,14 @@ local function backupCard(uiState, actions)
         ui.row({ gap = 6, align = "center" }, {
             ui.button({
                 glyph = "file-export",
-                text = tr("manage.export"),
+                text = tr("manage.export_btn", "Export"),
                 variant = "primary",
                 controlSize = "sm",
                 onClick = actions.exportBackup,
             }),
             ui.button({
                 glyph = "file-import",
-                text = tr("manage.import"),
+                text = tr("manage.import_btn", "Import"),
                 variant = "outline",
                 controlSize = "sm",
                 onClick = actions.importBackup,
@@ -225,17 +229,10 @@ local function backupCard(uiState, actions)
     }, nodes)
 end
 
-local function maintenanceCard(data, uiState, actions)
-    local doneCount = 0
-    for _, c in ipairs(data.cards) do
-        if not c.archived and Model.isCardDone(data, c) then
-            doneCount += 1
-        end
-    end
-    local wipeReady = uiState.wipeText == "RESET"
+local function resetCard(uiState, actions)
+    local wipeReady = uiState.wipeText == "Reset All Data" or uiState.wipeText == "RESET"
 
     return ui.column({
-        flexGrow = 1,
         gap = 8,
         padding = 10,
         radius = 12,
@@ -244,34 +241,11 @@ local function maintenanceCard(data, uiState, actions)
         borderWidth = 1,
     }, {
         ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "tool", size = 15, color = "on_surface_variant" }),
-            ui.label({ text = tr("manage.maintenance_title"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
+            ui.glyph({ name = "alert-triangle", size = 15, color = "error" }),
+            ui.label({ text = tr("manage.reset_heading", "Reset All Data"), fontSize = 13, fontWeight = "bold", color = "error" }),
         }),
-        ui.row({ gap = 6, align = "center" }, {
-            ui.button({
-                glyph = "archive",
-                text = string.format(tr("board.archive_done"), doneCount),
-                variant = "outline",
-                controlSize = "sm",
-                opacity = doneCount > 0 and 1 or 0.45,
-                onClick = function()
-                    if doneCount > 0 then
-                        actions.archiveDoneNow()
-                    end
-                end,
-            }),
-            ui.button({
-                glyph = "refresh",
-                text = tr("manage.check_rollover"),
-                variant = "ghost",
-                controlSize = "sm",
-                onClick = actions.forceRolloverCheck,
-            }),
-        }),
-        ui.separator(),
-        ui.label({ text = tr("manage.reset_title"), fontSize = 12, fontWeight = "bold", color = "error" }),
         ui.label({
-            text = tr("manage.reset_hint"),
+            text = tr("manage.reset_confirm_hint", "Type \"Reset All Data\" below to clear all tasks, habits, and heatmap history."),
             fontSize = 11,
             color = "on_surface_variant",
             maxWidth = 440,
@@ -280,7 +254,7 @@ local function maintenanceCard(data, uiState, actions)
             ui.input({
                 key = "wipe-in-" .. tostring(uiState.manageRev),
                 value = uiState.wipeText,
-                placeholder = tr("manage.reset_placeholder"),
+                placeholder = tr("manage.reset_input_placeholder", "Reset All Data"),
                 flexGrow = 1,
                 onChange = actions.setWipeText,
             }),
@@ -316,7 +290,7 @@ function Manage.render(data, uiState, actions)
             }),
             ui.column({ flexGrow = 1, gap = 10 }, {
                 backupCard(uiState, actions),
-                maintenanceCard(data, uiState, actions),
+                resetCard(uiState, actions),
             }),
         }),
     })

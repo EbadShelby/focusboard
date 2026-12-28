@@ -1,11 +1,11 @@
 --!nonstrict
--- Full card detail view: title, column move, tags, subtask checklist, and Markdown notes.
+-- Full task detail view: title, tags, subtask checklist, and Markdown notes.
 
 local Model = require("../lib/model.luau")
 
 local Detail = {}
 
-local TITLE_MAX_WIDTH = 420
+local TITLE_MAX_WIDTH = 660
 local SUBTASK_TEXT_WIDTH = 240
 
 local function tr(key)
@@ -93,7 +93,7 @@ local function titleSection(card, uiState, actions)
     })
 end
 
-local function tagsBar(data, card, uiState, actions)
+local function tagsBar(data, card, actions)
     local items = {
         ui.label({ text = tr("detail.tags"), fontSize = 12, fontWeight = "bold", color = "on_surface_variant" }),
     }
@@ -114,34 +114,9 @@ local function tagsBar(data, card, uiState, actions)
         })
     end
 
-    if isEditing(uiState, "quickTag", card.id) then
-        items[#items + 1] = ui.input({
-            key = "quick-tag-in-" .. tostring(uiState.inputRev),
-            placeholder = tr("detail.new_tag_placeholder"),
-            width = 120,
-            focus = true,
-            onSubmit = function(text)
-                actions.quickCreateTagForCard(card.id, text)
-            end,
-        })
-        items[#items + 1] = ui.button({
-            glyph = "close",
-            variant = "ghost",
-            controlSize = "sm",
-            onClick = actions.cancelEdit,
-        })
-    else
-        items[#items + 1] = ui.button({
-            glyph = "plus",
-            text = tr("detail.new_tag"),
-            variant = "ghost",
-            controlSize = "sm",
-            onClick = function()
-                actions.beginEdit("quickTag", card.id)
-            end,
-        })
+    if #data.tags == 0 then
+        return nil
     end
-
     return ui.row({ gap = 6, align = "center" }, items)
 end
 
@@ -337,15 +312,6 @@ local function notesPanel(data, card, uiState, actions)
 end
 
 function Detail.render(data, card, uiState, actions)
-    local colNames = {}
-    local selectedIdx = 0
-    for i, col in ipairs(data.columns) do
-        colNames[i] = col.name
-        if col.id == card.columnId then
-            selectedIdx = i - 1
-        end
-    end
-
     local headerNodes = {
         ui.button({
             glyph = "chevron-left",
@@ -355,58 +321,34 @@ function Detail.render(data, card, uiState, actions)
             onClick = actions.closeCard,
         }),
         titleSection(card, uiState, actions),
+        ui.button({
+            glyph = "trash",
+            variant = "ghost",
+            controlSize = "sm",
+            tooltip = tr("common.delete"),
+            onClick = function()
+                if uiState.confirmDelete then
+                    actions.beginEdit("deleteCard", card.id)
+                else
+                    actions.deleteCard(card.id)
+                end
+            end,
+        }),
     }
 
-    headerNodes[#headerNodes + 1] = ui.select({
-        key = "detail-col-select-" .. card.id .. "-" .. tostring(selectedIdx),
-        options = colNames,
-        selectedIndex = selectedIdx,
-        width = 140,
-        onChange = function(pos)
-            actions.moveCardToColumnIndex(card.id, pos)
-        end,
-    })
-
-    headerNodes[#headerNodes + 1] = ui.button({
-        glyph = "arrow-up",
-        variant = "ghost",
-        controlSize = "sm",
-        tooltip = tr("detail.move_up"),
-        onClick = function()
-            actions.shiftCard(card.id, -1)
-        end,
-    })
-    headerNodes[#headerNodes + 1] = ui.button({
-        glyph = "arrow-down",
-        variant = "ghost",
-        controlSize = "sm",
-        tooltip = tr("detail.move_down"),
-        onClick = function()
-            actions.shiftCard(card.id, 1)
-        end,
-    })
-    headerNodes[#headerNodes + 1] = ui.button({
-        glyph = "trash",
-        variant = "ghost",
-        controlSize = "sm",
-        tooltip = tr("common.delete"),
-        onClick = function()
-            if uiState.confirmDelete then
-                actions.beginEdit("deleteCard", card.id)
-            else
-                actions.deleteCard(card.id)
-            end
-        end,
-    })
-
-    return ui.column({ key = "detail-view-root", flexGrow = 1, gap = 10 }, {
+    local rows = {
         ui.row({ align = "center", gap = 6 }, headerNodes),
-        tagsBar(data, card, uiState, actions),
-        ui.row({ gap = 12, align = "stretch", flexGrow = 1 }, {
-            subtasksPanel(card, uiState, actions),
-            notesPanel(data, card, uiState, actions),
-        }),
+    }
+    local tagsNode = tagsBar(data, card, actions)
+    if tagsNode then
+        rows[#rows + 1] = tagsNode
+    end
+    rows[#rows + 1] = ui.row({ gap = 12, align = "stretch", flexGrow = 1 }, {
+        subtasksPanel(card, uiState, actions),
+        notesPanel(data, card, uiState, actions),
     })
+
+    return ui.column({ key = "detail-view-root", flexGrow = 1, gap = 10 }, rows)
 end
 
 return Detail

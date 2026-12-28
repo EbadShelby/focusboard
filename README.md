@@ -21,7 +21,7 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a mini
 - **Daily Habits (`Daily & Activity` tab):**
   - Recurring daily habits scheduled by weekday (`Every day`, `Weekdays`, `Weekends`, or custom `M–S`) with midnight auto-reset and off-day-aware streaks.
 - **GitHub Consistency Heatmap (`Daily & Activity` tab):**
-  - Compact 30-week clickable activity grid with `All` / `Tasks` / `Dailies` filter pills and streak KPIs.
+  - Compact 30-week clickable activity grid with streak KPIs.
   - Honest rollback: unchecking a habit/subtask or moving a card back out of `DONE` removes that completion cleanly.
   - Click any day to inspect every completed card, subtask, and habit—and restore archived cards back to the board with one click.
 - **Smart Bar Widget (`bar`):** Shows live `doing · daily` counts, your top active `DOING` task, or a minimal icon. Left-click opens `Board`; right-click jumps straight to `Daily & Activity`.
