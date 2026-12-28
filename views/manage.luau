@@ -54,8 +54,9 @@ local function tagsCard(data, uiState, actions)
     for _, tag in ipairs(data.tags) do
         local armed = uiState.pendingDeleteKey == ("tag:" .. tag.id)
         local style = Model.tagStyle(tag)
+        local colorKey = Model.normalizeTagColor(tag.color)
         tagRows[#tagRows + 1] = ui.row({
-            key = "mtag-" .. tag.id .. "-" .. style.id,
+            key = "mtag-" .. tag.id .. "-" .. colorKey,
             gap = 8,
             align = "center",
             paddingH = 8,
@@ -64,18 +65,18 @@ local function tagsCard(data, uiState, actions)
             fill = "surface_container/0.45",
         }, {
             ui.button({
-                key = "mtag-tone-" .. tag.id .. "-" .. style.id,
-                text = style.label,
+                key = "mtag-pill-" .. tag.id .. "-" .. colorKey,
+                text = tag.name,
                 controlSize = "sm",
                 customFill = style.fill,
                 customBorder = style.border,
                 customText = style.text,
-                tooltip = tr("manage.cycle_tone_hint"),
+                tooltip = tr("manage.cycle_color_hint"),
                 onClick = function()
                     actions.cycleTagColor(tag.id)
                 end,
             }),
-            ui.label({ text = tag.name, fontSize = 13, color = "on_surface", flexGrow = 1 }),
+            ui.spacer({ flexGrow = 1 }),
             ui.button({
                 key = "mtag-del-" .. tag.id .. (armed and "-arm" or ""),
                 glyph = armed and "alert-triangle" or "trash",
@@ -89,22 +90,23 @@ local function tagsCard(data, uiState, actions)
         })
     end
 
-    local swatches = {}
-    local activeTone = Model.normalizeTagColor(uiState.newTagColor)
-    for _, tone in ipairs(Model.TAG_TONES) do
-        local selected = activeTone == tone.id
-        swatches[#swatches + 1] = ui.button({
-            key = "tone-" .. tone.id .. (selected and "-on" or ""),
-            text = (selected and "✓ " or "") .. tone.label,
-            controlSize = "sm",
-            customFill = selected and tone.fill or nil,
-            customBorder = selected and tone.border or nil,
-            customText = selected and tone.text or nil,
-            variant = selected and "primary" or "ghost",
+    local selectedColor = Model.normalizeTagColor(uiState.newTagColor)
+    local colorDots = {}
+    for _, entry in ipairs(Model.TAG_COLORS) do
+        local isSel = selectedColor == entry.id
+        colorDots[#colorDots + 1] = ui.column({
+            key = "tcol-" .. entry.id .. (isSel and "-on" or ""),
+            width = 20,
+            height = 20,
+            radius = 10,
+            fill = entry.swatch,
+            border = isSel and "on_surface" or nil,
+            borderWidth = isSel and 2 or 0,
+            tooltip = entry.label,
             onClick = function()
-                actions.setNewTagColor(tone.id)
+                actions.setNewTagColor(entry.id)
             end,
-        })
+        }, {})
     end
 
     return ui.column({
@@ -139,7 +141,7 @@ local function tagsCard(data, uiState, actions)
                 end,
             }),
         }),
-        ui.row({ gap = 6, align = "center" }, swatches),
+        ui.row({ gap = 6, align = "center" }, colorDots),
         ui.scroll({ flexGrow = 1, gap = 4 }, tagRows),
     })
 end

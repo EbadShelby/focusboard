@@ -26,10 +26,6 @@ local uiState = {
     manageOpen = false,
     editing = nil,
     inputRev = 1,
-    searchOpen = false,
-    searchQuery = "",
-    searchRev = 1,
-    filterTagId = nil,
     revealCardId = nil,
     revealSubtaskId = nil,
     detailMode = "preview", -- "preview" | "edit"
@@ -48,7 +44,7 @@ local uiState = {
     manageRev = 1,
     mottoDraft = "",
     newTagName = "",
-    newTagColor = "primary",
+    newTagColor = "default",
     backupPath = Storage.DEFAULT_BACKUP_PATH,
     backupStatus = nil,
     exportOverwritePath = nil,
@@ -62,6 +58,7 @@ local uiState = {
     defaultWip = 3,
     autoArchive = "midnight",
     confirmDelete = true,
+    completionSound = true,
 }
 
 local render -- forward declaration
@@ -78,7 +75,11 @@ local function readSettings()
     uiState.autoArchive = (arch == "midnight" or arch == "week" or arch == "manual") and arch or "midnight"
 
     uiState.confirmDelete = noctalia.getConfig("confirm_delete") ~= false
+    uiState.completionSound = noctalia.getConfig("completion_sound") ~= false
     closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
+    if uiState.completionSound then
+        Storage.preloadDoneSound()
+    end
 end
 
 local function rolloverOpts()
@@ -148,34 +149,6 @@ function actions.selectTab(tabName)
     render()
 end
 
-function actions.toggleSearch()
-    uiState.searchOpen = not uiState.searchOpen
-    if not uiState.searchOpen then
-        uiState.searchQuery = ""
-        uiState.filterTagId = nil
-    end
-    uiState.searchRev += 1
-    render()
-end
-
-function actions.closeSearch()
-    uiState.searchOpen = false
-    uiState.searchQuery = ""
-    uiState.filterTagId = nil
-    uiState.searchRev += 1
-    render()
-end
-
-function actions.setSearchQuery(text)
-    uiState.searchQuery = text or ""
-    render()
-end
-
-function actions.setFilterTag(tagId)
-    uiState.filterTagId = tagId
-    render()
-end
-
 function actions.openManage()
     flushNotes()
     uiState.manageOpen = true
@@ -238,8 +211,7 @@ end
 
 -- Board actions
 function actions.addCard(colId, title)
-    local tagIds = uiState.filterTagId and { uiState.filterTagId } or nil
-    local card = Model.addCard(data, colId, title, tagIds)
+    local card = Model.addCard(data, colId, title)
     if card then
         uiState.inputRev += 1
         uiState.revealCardId = card.id
@@ -320,8 +292,14 @@ end
 function actions.moveCardToColumnIndex(cardId, pos)
     local idx = (tonumber(pos) or -1) + 1
     local col = data.columns[idx]
-    if col and Model.moveCard(data, cardId, col.id, nil) then
-        persist()
+    if col then
+        local ok, info = Model.moveCard(data, cardId, col.id, nil)
+        if ok then
+            persist()
+            if info and not info.wasDone and info.isNowDone then
+                Storage.playDoneSound(uiState.completionSound)
+            end
+        end
     end
     render()
 end
@@ -468,8 +446,12 @@ end
 
 function actions.toggleHabit(habitId)
     uiState.pendingDeleteKey = nil
-    if Model.toggleHabit(data, habitId) then
+    local h = Model.getHabit(data, habitId)
+    if h and Model.toggleHabit(data, habitId) then
         persist()
+        if h.completedToday then
+            Storage.playDoneSound(uiState.completionSound)
+        end
     end
     render()
 end
@@ -536,8 +518,8 @@ function actions.setNewTagName(text)
     uiState.newTagName = text or ""
 end
 
-function actions.setNewTagColor(toneId)
-    uiState.newTagColor = Model.normalizeTagColor(toneId)
+function actions.setNewTagColor(colorId)
+    uiState.newTagColor = Model.normalizeTagColor(colorId)
     render()
 end
 
@@ -569,9 +551,6 @@ function actions.deleteTag(tagId)
     end
     uiState.pendingDeleteKey = nil
     if Model.deleteTag(data, tagId) then
-        if uiState.filterTagId == tagId then
-            uiState.filterTagId = nil
-        end
         persist()
     end
     render()
@@ -702,18 +681,6 @@ local function headerBar()
             }),
         }),
     }
-
-    if boardActive and uiState.openCardId == nil then
-        local filterActive = uiState.searchOpen or uiState.searchQuery ~= "" or uiState.filterTagId ~= nil
-        rightNodes[#rightNodes + 1] = ui.button({
-            key = "hdr-search" .. (filterActive and "-on" or ""),
-            glyph = "search",
-            variant = filterActive and "primary" or "ghost",
-            controlSize = "sm",
-            tooltip = tr("board.search_toggle"),
-            onClick = actions.toggleSearch,
-        })
-    end
 
     rightNodes[#rightNodes + 1] = ui.button({
         key = "hdr-manage" .. (uiState.manageOpen and "-on" or ""),
@@ -858,13 +825,11 @@ function onCardDropped(cardId, value)
     if colId == nil then
         colId = value
     end
-    local snap = snapshotJson()
-    local card = Model.getCard(data, cardId)
     local ok, info = Model.moveCard(data, cardId, colId, slotStr and tonumber(slotStr) or nil)
     if ok then
         persist()
-        if info and not info.wasDone and info.isNowDone and card then
-            showToast(string.format(tr("toast.completed_card"), card.title), snap)
+        if info and not info.wasDone and info.isNowDone then
+            Storage.playDoneSound(uiState.completionSound)
         end
     end
     render()

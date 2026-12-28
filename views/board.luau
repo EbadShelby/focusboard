@@ -16,6 +16,11 @@ local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
 local CARD_PADDING = 10
 
+local DONE_GREEN = "#57D18C"
+local DONE_GREEN_FILL = "#57D18C2E"
+local DONE_GREEN_LINE = "#57D18C99"
+local DONE_GREEN_BORDER = "#57D18C48"
+
 local function tr(key)
     return noctalia.tr(key)
 end
@@ -157,7 +162,7 @@ local function cardNode(data, column, card, actions, nowSec)
         titleRowNodes[#titleRowNodes + 1] = ui.glyph({
             name = "circle-check",
             size = 14,
-            color = "primary",
+            color = DONE_GREEN,
         })
     end
     titleRowNodes[#titleRowNodes + 1] = ui.label({
@@ -174,10 +179,18 @@ local function cardNode(data, column, card, actions, nowSec)
         bodyNodes[#bodyNodes + 1] = meta
     end
 
+    local cardFill = "surface_container/0.55"
+    local cardBorder = "outline_variant/0.35"
+    if column.role == "doing" then
+        cardBorder = "error/0.32"
+    elseif isDone then
+        cardBorder = DONE_GREEN_BORDER
+    end
+
     return ui.row({
         key = "card-" .. card.id,
-        fill = "surface_container/0.55",
-        border = "outline_variant/0.35",
+        fill = cardFill,
+        border = cardBorder,
         borderWidth = 1,
         radius = 10,
         align = "stretch",
@@ -212,54 +225,77 @@ local function insertionZone(column, slot)
     })
 end
 
-local function roleGlyph(role)
+local function columnAccent(role)
     if role == "done" then
-        return "circle-check", "primary"
+        return {
+            glyph = "circle-check",
+            color = DONE_GREEN,
+            titleColor = DONE_GREEN,
+            badgeFill = DONE_GREEN_FILL,
+            badgeText = DONE_GREEN,
+            lineFill = DONE_GREEN_LINE,
+            colBorder = DONE_GREEN_BORDER,
+        }
     elseif role == "doing" then
-        return "flame", "tertiary"
+        return {
+            glyph = "flame",
+            color = "error",
+            titleColor = "error",
+            badgeFill = "error/0.18",
+            badgeText = "error",
+            lineFill = "error/0.60",
+            colBorder = "error/0.28",
+        }
     end
-    return "circle", "on_surface_variant"
+    return {
+        glyph = "circle",
+        color = "primary",
+        titleColor = "on_surface",
+        badgeFill = "primary/0.15",
+        badgeText = "primary",
+        lineFill = "primary/0.45",
+        colBorder = "outline_variant/0.28",
+    }
 end
 
 local function columnHeader(column, cards, uiState)
     local count = #cards
     local wip = effectiveWip(column, uiState.defaultWip)
     local overWip = wip > 0 and count > wip
-    local glyphName, glyphColor = roleGlyph(column.role)
-    if overWip then
-        glyphColor = "error"
-    end
+    local accent = columnAccent(column.role)
     local countBadgeText = (wip > 0) and string.format("%d/%d", count, wip) or tostring(count)
-    local countColor = overWip and "error" or "on_surface_variant"
 
-    return ui.row({ key = "head-" .. column.id, align = "center", gap = 6, paddingH = 2 }, {
-        ui.glyph({ name = glyphName, size = 14, color = glyphColor }),
-        ui.label({
-            text = column.name,
-            fontSize = 13,
-            fontWeight = "bold",
-            color = "on_surface",
-            flexGrow = 1,
-        }),
-        ui.column({
-            fill = overWip and "error/0.18" or "surface_container_high/0.6",
-            radius = 999,
-            paddingH = 7,
-            paddingV = 1,
-            tooltip = overWip and tr("board.wip_exceeded") or nil,
-        }, {
+    return ui.column({ key = "head-" .. column.id, gap = 6 }, {
+        ui.row({ align = "center", gap = 6, paddingH = 2 }, {
+            ui.glyph({ name = accent.glyph, size = 14, color = accent.color }),
             ui.label({
-                text = countBadgeText,
-                fontSize = 11,
+                text = column.name,
+                fontSize = 13,
                 fontWeight = "bold",
-                color = countColor,
+                color = accent.titleColor,
+                flexGrow = 1,
+            }),
+            ui.column({
+                fill = overWip and "error" or accent.badgeFill,
+                radius = 999,
+                paddingH = 7,
+                paddingV = 1,
+                tooltip = overWip and tr("board.wip_exceeded") or nil,
+            }, {
+                ui.label({
+                    text = countBadgeText,
+                    fontSize = 11,
+                    fontWeight = "bold",
+                    color = overWip and "on_error" or accent.badgeText,
+                }),
             }),
         }),
+        ui.box({ height = 2, radius = 1, fill = accent.lineFill }),
     })
 end
 
 local function columnNode(data, column, uiState, actions, nowSec)
-    local cards = Model.cardsInColumn(data, column.id, uiState.searchQuery, uiState.filterTagId)
+    local cards = Model.cardsInColumn(data, column.id)
     local cardNodes = {}
     for i, card in ipairs(cards) do
         cardNodes[#cardNodes + 1] = insertionZone(column, i)
@@ -268,9 +304,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
     cardNodes[#cardNodes + 1] = insertionZone(column, #cards + 1)
 
     if #cards == 0 then
-        local emptyHint = (uiState.searchQuery ~= "" or uiState.filterTagId ~= nil)
-            and tr("board.no_matches")
-            or (column.role == "done" and tr("board.empty_done") or tr("board.empty_col"))
+        local emptyHint = (column.role == "done") and tr("board.empty_done") or tr("board.empty_col")
         cardNodes[#cardNodes + 1] = ui.column({ paddingV = 14, align = "center" }, {
             ui.label({
                 text = emptyHint,
@@ -284,19 +318,16 @@ local function columnNode(data, column, uiState, actions, nowSec)
     end
 
     local footerNodes = {}
-    if column.role == "done" then
-        local totalInDone = #Model.cardsInColumn(data, column.id)
-        if totalInDone > 0 then
-            footerNodes[#footerNodes + 1] = ui.button({
-                key = "archive-done-" .. column.id,
-                glyph = "archive",
-                text = string.format(tr("board.archive_done"), totalInDone),
-                variant = "outline",
-                controlSize = "sm",
-                tooltip = tr("board.archive_done_hint"),
-                onClick = actions.archiveDoneNow,
-            })
-        end
+    if column.role == "done" and #cards > 0 then
+        footerNodes[#footerNodes + 1] = ui.button({
+            key = "archive-done-" .. column.id,
+            glyph = "archive",
+            text = string.format(tr("board.archive_done"), #cards),
+            variant = "outline",
+            controlSize = "sm",
+            tooltip = tr("board.archive_done_hint"),
+            onClick = actions.archiveDoneNow,
+        })
     end
 
     footerNodes[#footerNodes + 1] = ui.input({
@@ -307,6 +338,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
         end,
     })
 
+    local accent = columnAccent(column.role)
     return ui.dropZone({
         key = "col-" .. column.id,
         accepts = { Board.DRAG_TYPE },
@@ -316,7 +348,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
         padding = COLUMN_PADDING,
         radius = 12,
         fill = "surface_container/0.22",
-        border = "outline_variant/0.25",
+        border = accent.colBorder,
         borderWidth = 1,
         flexGrow = 1,
     }, {
@@ -330,64 +362,6 @@ local function columnNode(data, column, uiState, actions, nowSec)
     })
 end
 
-local function filterBar(data, uiState, actions)
-    if not uiState.searchOpen and uiState.searchQuery == "" and uiState.filterTagId == nil then
-        return nil
-    end
-
-    local tagPills = {
-        ui.button({
-            key = "ftag-all" .. (uiState.filterTagId == nil and "-on" or ""),
-            text = tr("common.all"),
-            variant = uiState.filterTagId == nil and "primary" or "ghost",
-            controlSize = "sm",
-            onClick = function()
-                actions.setFilterTag(nil)
-            end,
-        }),
-    }
-    for _, tag in ipairs(data.tags) do
-        local active = uiState.filterTagId == tag.id
-        tagPills[#tagPills + 1] = ui.button({
-            key = "ftag-" .. tag.id .. (active and "-on" or ""),
-            text = tag.name,
-            variant = active and "primary" or "outline",
-            controlSize = "sm",
-            onClick = function()
-                actions.setFilterTag(active and nil or tag.id)
-            end,
-        })
-    end
-
-    return ui.row({
-        key = "board-filter-bar",
-        gap = 8,
-        align = "center",
-        paddingH = 8,
-        paddingV = 6,
-        radius = 10,
-        fill = "surface_container/0.35",
-    }, {
-        ui.glyph({ name = "search", size = 14, color = "on_surface_variant" }),
-        ui.input({
-            key = "board-search-input-" .. tostring(uiState.searchRev),
-            value = uiState.searchQuery,
-            placeholder = tr("board.search_placeholder"),
-            width = 230,
-            focus = uiState.searchOpen,
-            onChange = actions.setSearchQuery,
-        }),
-        ui.row({ gap = 4, align = "center", flexGrow = 1 }, tagPills),
-        ui.button({
-            glyph = "close",
-            variant = "ghost",
-            controlSize = "sm",
-            tooltip = tr("board.clear_filters"),
-            onClick = actions.closeSearch,
-        }),
-    })
-end
-
 function Board.render(data, uiState, actions)
     local nowSec = Model.nowSec()
     local colNodes = {}
@@ -395,18 +369,12 @@ function Board.render(data, uiState, actions)
         colNodes[#colNodes + 1] = columnNode(data, col, uiState, actions, nowSec)
     end
 
-    local rows = {}
-    local fbar = filterBar(data, uiState, actions)
-    if fbar then
-        rows[#rows + 1] = fbar
-    end
-    rows[#rows + 1] = ui.row({
+    return ui.row({
+        key = "board-tab-root",
         gap = COLUMN_GAP,
         align = "stretch",
         flexGrow = 1,
     }, colNodes)
-
-    return ui.column({ key = "board-tab-root", flexGrow = 1, gap = 8 }, rows)
 end
 
 return Board

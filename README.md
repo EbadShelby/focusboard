@@ -16,7 +16,7 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a mini
   - Drag-and-drop cards within and across columns.
   - Soft WIP nudge counter on `DOING` (`2/3`, highlights when exceeded without blocking).
   - Automatic time-in-column aging badges (`⌛ 19h`, `⌛ 3d`).
-  - Theme-native category tags (defaulting to your current theme's `primary`), subtask checklists (`1/3`), Markdown notes, quick search & tag filtering.
+  - Theme-native category tags (defaulting to your current theme's `primary`, with optional soft color accents), subtask checklists (`1/3`), and Markdown notes.
   - `DONE` cards roll cleanly into Heatmap history (auto-archive at midnight, after 7 days, or manually) so the board never becomes a graveyard.
 - **Daily Habits (`Daily & Activity` tab):**
   - Recurring daily habits scheduled by weekday (`Every day`, `Weekdays`, `Weekends`, or custom `M–S`) with midnight auto-reset and off-day-aware streaks.
@@ -33,7 +33,8 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a mini
 | --- | --- | --- | --- |
 | `wip_limit` | `int` | `3` | Default soft WIP limit for `Doing` columns (`0` disables). |
 | `auto_archive_done` | `select` | `midnight` | Auto-archive `DONE` cards `midnight`, `week` (7 days), or `manual`. |
-| `confirm_delete` | `bool` | `true` | Require confirmation before deleting cards, habits, or tags. |
+| `confirm_delete` | `bool` | `true` | Require confirmation before deleting tasks, habits, or tags. |
+| `completion_sound` | `bool` | `true` | Play a subtle completion chime when moving a task to `DONE` or checking off a daily habit. |
 | `bar_display` *(widget)* | `select` | `counts` | Bar widget style: `counts`, `doing`, or `icon`. |
 
 ## Panel & IPC Commands

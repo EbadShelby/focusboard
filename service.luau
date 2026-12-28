@@ -126,7 +126,7 @@ function onIpc(event, payload)
             count = Model.archiveDoneCards(state, 0)
         end)
         if count > 0 and noctalia.notify then
-            noctalia.notify("FocusBoard", string.format("Archived %d completed card%s", count, count == 1 and "" or "s"))
+            noctalia.notify("FocusBoard", string.format("Archived %d completed task%s", count, count == 1 and "" or "s"))
         end
     elseif event == "reset-daily" then
         Storage.mutate(function(state)

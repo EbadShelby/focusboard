@@ -9,29 +9,50 @@ Model.CARD_WEIGHT = 2
 Model.SUBTASK_WEIGHT = 1
 Model.HABIT_WEIGHT = 1
 
-Model.TAG_TONES = {
-    { id = "primary",   label = "Primary",   fill = "primary/0.18",    border = "primary/0.40",         text = "primary",            swatch = "primary" },
-    { id = "secondary", label = "Secondary", fill = "secondary/0.18",  border = "secondary/0.40",       text = "secondary",          swatch = "secondary" },
-    { id = "tertiary",  label = "Tertiary",  fill = "tertiary/0.18",   border = "tertiary/0.40",        text = "tertiary",           swatch = "tertiary" },
-    { id = "error",     label = "Alert",     fill = "error/0.18",      border = "error/0.40",           text = "error",              swatch = "error" },
-    { id = "neutral",   label = "Muted",     fill = "on_surface/0.10", border = "outline_variant/0.50", text = "on_surface_variant", swatch = "on_surface_variant" },
+Model.DEFAULT_TAG_STYLE = {
+    fill = "primary/0.18",
+    border = "primary/0.40",
+    text = "primary",
 }
 
-local TAG_TONE_MAP = {}
-for _, tone in ipairs(Model.TAG_TONES) do
-    TAG_TONE_MAP[tone.id] = tone
+-- First entry ("default") tracks the active Noctalia theme's primary color.
+-- Extra colors render as subtle tinted pills (never harsh solid blocks).
+Model.TAG_COLORS = {
+    { id = "default", label = "Theme default", swatch = "primary" },
+    { id = "#57D18C", label = "Green",         swatch = "#57D18C" },
+    { id = "#F38BA8", label = "Red",           swatch = "#F38BA8" },
+    { id = "#F5A97F", label = "Amber",         swatch = "#F5A97F" },
+    { id = "#C6A0F6", label = "Purple",        swatch = "#C6A0F6" },
+    { id = "#7DC4E4", label = "Cyan",          swatch = "#7DC4E4" },
+    { id = "#EED49F", label = "Yellow",        swatch = "#EED49F" },
+    { id = "#939AB7", label = "Muted",         swatch = "#939AB7" },
+}
+
+local VALID_TAG_HEX = {}
+for _, entry in ipairs(Model.TAG_COLORS) do
+    if entry.id ~= "default" then
+        VALID_TAG_HEX[entry.id] = true
+    end
 end
 
 function Model.normalizeTagColor(color)
-    if type(color) == "string" and TAG_TONE_MAP[color] then
+    if type(color) == "string" and VALID_TAG_HEX[color] then
         return color
     end
-    return "primary"
+    return "default"
 end
 
 function Model.tagStyle(tagOrColor)
-    local key = type(tagOrColor) == "table" and tagOrColor.color or tagOrColor
-    return TAG_TONE_MAP[Model.normalizeTagColor(key)] or Model.TAG_TONES[1]
+    local raw = type(tagOrColor) == "table" and tagOrColor.color or tagOrColor
+    local c = Model.normalizeTagColor(raw)
+    if c == "default" then
+        return Model.DEFAULT_TAG_STYLE
+    end
+    return {
+        fill = c .. "2B",
+        border = c .. "66",
+        text = c,
+    }
 end
 
 local idSeq = 0
@@ -202,8 +223,8 @@ function Model.newState()
         lastDate = today,
         motto = "",
         tags = {
-            { id = "tag_work", name = "WORK", color = "primary" },
-            { id = "tag_personal", name = "PERSONAL", color = "primary" },
+            { id = "tag_work", name = "WORK" },
+            { id = "tag_personal", name = "PERSONAL" },
         },
         columns = {
             { id = "col_todo", name = "TODO", role = "normal", wipLimit = 0 },
@@ -259,13 +280,10 @@ function Model.ensureSchema(raw)
                 local name = Model.trim(tag.name)
                 if name ~= "" then
                     local normColor = Model.normalizeTagColor(tag.color)
-                    if normColor ~= tag.color then
-                        migrated = true
-                    end
                     cleanTags[#cleanTags + 1] = {
                         id = tag.id,
                         name = name,
-                        color = normColor,
+                        color = normColor ~= "default" and normColor or nil,
                     }
                 end
             end
@@ -580,50 +598,11 @@ function Model.getHabit(state, habitId)
     return nil, nil
 end
 
-function Model.cardMatchesFilter(state, card, query, tagId)
-    if tagId and tagId ~= "" then
-        local found = false
-        for _, tid in ipairs(card.tagIds or {}) do
-            if tid == tagId then
-                found = true
-                break
-            end
-        end
-        if not found then
-            return false
-        end
-    end
-    local q = string.lower(Model.trim(query))
-    if q == "" then
-        return true
-    end
-    if string.find(string.lower(card.title or ""), q, 1, true) then
-        return true
-    end
-    if string.find(string.lower(card.notes or ""), q, 1, true) then
-        return true
-    end
-    for _, tid in ipairs(card.tagIds or {}) do
-        local tag = Model.getTag(state, tid)
-        if tag and string.find(string.lower(tag.name), q, 1, true) then
-            return true
-        end
-    end
-    for _, sub in ipairs(card.subtasks or {}) do
-        if string.find(string.lower(sub.title or ""), q, 1, true) then
-            return true
-        end
-    end
-    return false
-end
-
-function Model.cardsInColumn(state, columnId, query, tagId)
+function Model.cardsInColumn(state, columnId)
     local list = {}
     for _, card in ipairs(state.cards) do
         if not card.archived and card.columnId == columnId then
-            if Model.cardMatchesFilter(state, card, query, tagId) then
-                list[#list + 1] = card
-            end
+            list[#list + 1] = card
         end
     end
     table.sort(list, function(a, b)
@@ -1019,10 +998,11 @@ function Model.addTag(state, name, color)
     if existing then
         return existing
     end
+    local normColor = Model.normalizeTagColor(color)
     local tag = {
         id = Model.newId("tag"),
         name = clean,
-        color = Model.normalizeTagColor(color),
+        color = normColor ~= "default" and normColor or nil,
     }
     state.tags[#state.tags + 1] = tag
     return tag
@@ -1034,14 +1014,14 @@ function Model.cycleTagColor(state, tagId)
         return false
     end
     local cur = Model.normalizeTagColor(tag.color)
-    for i, tone in ipairs(Model.TAG_TONES) do
-        if tone.id == cur then
-            local nextTone = Model.TAG_TONES[(i % #Model.TAG_TONES) + 1]
-            tag.color = nextTone.id
+    for i, entry in ipairs(Model.TAG_COLORS) do
+        if entry.id == cur then
+            local nextEntry = Model.TAG_COLORS[(i % #Model.TAG_COLORS) + 1]
+            tag.color = nextEntry.id ~= "default" and nextEntry.id or nil
             return true
         end
     end
-    tag.color = "primary"
+    tag.color = nil
     return true
 end
 

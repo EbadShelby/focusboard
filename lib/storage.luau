@@ -6,6 +6,9 @@ local Heatmap = require("./heatmap.luau")
 
 local Storage = {}
 
+local doneSoundLoaded = false
+local doneSoundLoading = false
+
 Storage.BACKUP_FORMAT = "focusboard-backup"
 Storage.BACKUP_VERSION = 1
 Storage.DEFAULT_BACKUP_PATH = "~/focusboard-backup.json"
@@ -164,6 +167,43 @@ function Storage.importBackup(rawPath)
     local validated = Model.ensureSchema(candidate)
     Storage.save(validated)
     return true, validated
+end
+
+function Storage.preloadDoneSound()
+    if doneSoundLoaded or doneSoundLoading then
+        return
+    end
+    if not noctalia or not noctalia.sound then
+        return
+    end
+    doneSoundLoading = true
+    noctalia.sound.load("focusboard_done", "sounds/done.wav", function(ok)
+        doneSoundLoading = false
+        if ok then
+            doneSoundLoaded = true
+        end
+    end)
+end
+
+function Storage.playDoneSound(enabled)
+    if enabled == false then
+        return
+    end
+    if not noctalia or not noctalia.sound then
+        return
+    end
+    if doneSoundLoaded then
+        noctalia.sound.play("focusboard_done")
+        return
+    end
+    doneSoundLoading = true
+    noctalia.sound.load("focusboard_done", "sounds/done.wav", function(ok)
+        doneSoundLoading = false
+        if ok then
+            doneSoundLoaded = true
+            noctalia.sound.play("focusboard_done")
+        end
+    end)
 end
 
 return Storage

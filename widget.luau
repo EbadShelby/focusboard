@@ -109,7 +109,7 @@ local function refreshFromSummary(summary)
     if type(summary.topTitle) == "string" and summary.topTitle ~= "" then
         rows[#rows + 1] = { key = "Active", value = truncate(summary.topTitle, 36) }
     end
-    rows[#rows + 1] = { key = "Doing", value = tostring(doing) .. (doing == 1 and " card" or " cards") }
+    rows[#rows + 1] = { key = "Doing", value = tostring(doing) .. (doing == 1 and " task" or " tasks") }
     if dTotal > 0 then
         local dailyVal = allDailyClear and "All done!" or string.format("%d / %d", dDone, dTotal)
         rows[#rows + 1] = { key = "Daily", value = dailyVal }
