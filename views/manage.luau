@@ -50,6 +50,29 @@ local function mottoCard(data, uiState, actions)
                 end,
             }),
         }),
+        ui.separator(),
+        ui.row({ gap = 8, align = "center" }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({
+                    text = tr("manage.show_subtasks_label", "Show subtasks on board"),
+                    fontSize = 12,
+                    fontWeight = "medium",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = tr("manage.show_subtasks_hint", "Expand checkable subtasks directly under tasks in TODO and DOING."),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                    maxWidth = 360,
+                }),
+            }),
+            ui.toggle({
+                checked = data.showSubtasksOnBoard == true,
+                onChange = function(val)
+                    actions.setShowSubtasksOnBoard(val == "true")
+                end,
+            }),
+        }),
     })
 end
 

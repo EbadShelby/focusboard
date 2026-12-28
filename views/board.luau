@@ -155,6 +155,46 @@ local function cardMetaRow(column, card, nowSec)
     return ui.row({ gap = 6, align = "center" }, items)
 end
 
+local function inlineSubtasksList(card, actions, textW)
+    local subs = card.subtasks or {}
+    if #subs == 0 then
+        return nil
+    end
+    local rows = {}
+    for _, sub in ipairs(subs) do
+        rows[#rows + 1] = ui.row({
+            key = "bsub-" .. card.id .. "-" .. sub.id .. (sub.done and "-on" or ""),
+            gap = 4,
+            align = "center",
+        }, {
+            ui.button({
+                key = "bsub-chk-" .. sub.id .. (sub.done and "-on" or ""),
+                glyph = sub.done and "square-check" or "square",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = sub.done and 0.65 or 0.9,
+                onClick = function()
+                    actions.setSubtaskDone(card.id, sub.id, not sub.done)
+                end,
+            }),
+            ui.label({
+                text = sub.title,
+                fontSize = 12,
+                color = sub.done and "on_surface_variant" or "on_surface",
+                opacity = sub.done and 0.65 or 0.92,
+                maxWidth = math.max(100, textW - 30),
+                maxLines = 1,
+                flexGrow = 1,
+            }),
+        })
+    end
+    return ui.column({
+        gap = 2,
+        paddingH = CARD_PADDING,
+        paddingV = 6,
+    }, rows)
+end
+
 local function cardNode(data, column, card, actions, nowSec)
     local isDone = column.role == "done"
     local textW = cardTextWidth()
@@ -195,29 +235,37 @@ local function cardNode(data, column, card, actions, nowSec)
         cardBorder = DONE_GREEN_BORDER
     end
 
-    return ui.row({
+    local dragPart = ui.dragSource({
+        key = "drag-" .. card.id,
+        dragType = Board.DRAG_TYPE,
+        payload = card.id,
+        previewAncestor = 1,
+        liftFromLayout = true,
+        grabCursor = false,
+        onClick = function()
+            actions.openCard(card.id)
+        end,
+    }, {
+        ui.column({ gap = 5, padding = CARD_PADDING }, bodyNodes),
+    })
+
+    local cardChildren = { dragPart }
+    if data.showSubtasksOnBoard == true and not isDone then
+        local subList = inlineSubtasksList(card, actions, textW)
+        if subList then
+            cardChildren[#cardChildren + 1] = ui.separator()
+            cardChildren[#cardChildren + 1] = subList
+        end
+    end
+
+    return ui.column({
         key = "card-" .. card.id,
         fill = cardFill,
         border = cardBorder,
         borderWidth = 1,
         radius = 10,
         align = "stretch",
-    }, {
-        ui.dragSource({
-            key = "drag-" .. card.id,
-            dragType = Board.DRAG_TYPE,
-            payload = card.id,
-            previewAncestor = 1,
-            liftFromLayout = true,
-            grabCursor = false,
-            flexGrow = 1,
-            onClick = function()
-                actions.openCard(card.id)
-            end,
-        }, {
-            ui.column({ gap = 5, padding = CARD_PADDING }, bodyNodes),
-        }),
-    })
+    }, cardChildren)
 end
 
 local function insertionZone(column, slot)

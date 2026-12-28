@@ -650,6 +650,12 @@ function actions.saveMotto(submittedText)
     render()
 end
 
+function actions.setShowSubtasksOnBoard(enabled)
+    data.showSubtasksOnBoard = (enabled == true)
+    persist()
+    render()
+end
+
 function actions.setNewTagName(text)
     uiState.newTagName = text or ""
 end
