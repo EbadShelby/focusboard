@@ -110,11 +110,12 @@ local function cardMetaRow(column, card, nowSec)
     end
 
     if type(card.notes) == "string" and card.notes ~= "" then
-        items[#items + 1] = ui.glyph({
-            name = "file-text",
-            size = 13,
-            color = "on_surface_variant",
-            tooltip = tr("board.has_notes"),
+        items[#items + 1] = ui.row({ tooltip = tr("board.has_notes") }, {
+            ui.glyph({
+                name = "file-text",
+                size = 13,
+                color = "on_surface_variant",
+            }),
         })
     end
 

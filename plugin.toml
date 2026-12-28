@@ -37,13 +37,6 @@ label_key = "settings.confirm_delete.label"
 description_key = "settings.confirm_delete.description"
 default = true
 
-[[setting]]
-key = "completion_sound"
-type = "bool"
-label_key = "settings.completion_sound.label"
-description_key = "settings.completion_sound.description"
-default = true
-
 [[service]]
 id = "engine"
 entry = "service.luau"

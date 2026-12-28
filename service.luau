@@ -20,10 +20,21 @@ local function syncAndCheckRollover()
     local opts = rolloverOpts()
     local state = Storage.load()
     local rolled = Model.checkMidnightRollover(state, opts)
-    if rolled then
+    local dueCards = Model.checkDueNotifications(state)
+    if rolled or #dueCards > 0 then
         Storage.save(state)
     else
         Storage.publishSummary(state)
+    end
+    if #dueCards > 0 then
+        if noctalia.notify then
+            if #dueCards == 1 then
+                noctalia.notify("FocusBoard", string.format("Countdown reached: \"%s\"", dueCards[1].title))
+            else
+                noctalia.notify("FocusBoard", string.format("%d task countdowns reached (\"%s\" and more)", #dueCards, dueCards[1].title))
+            end
+        end
+        Storage.playDoneSound(state.completionSound ~= false)
     end
 end
 

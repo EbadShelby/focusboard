@@ -2,6 +2,7 @@
 -- Smart FocusBoard bar widget: shows live doing/daily counts, top active DOING task, or minimal icon.
 -- Left-click opens Board; right-click jumps directly to Daily & Heatmap.
 
+local Model = require("./lib/model.luau")
 local Storage = require("./lib/storage.luau")
 
 local PANEL_ID = "ebadshelby/focusboard:panel"
@@ -109,6 +110,15 @@ local function refreshFromSummary(summary)
     local rows = {}
     if type(summary.topTitle) == "string" and summary.topTitle ~= "" then
         rows[#rows + 1] = { key = "Active", value = truncate(summary.topTitle, 36) }
+    end
+    if type(summary.nextDueTitle) == "string" and summary.nextDueTitle ~= "" and type(summary.nextDueAt) == "number" then
+        local countdown = Model.formatCountdown(summary.nextDueAt)
+        if countdown then
+            rows[#rows + 1] = {
+                key = "Next Due",
+                value = string.format("%s (%s)", truncate(summary.nextDueTitle, 24), countdown),
+            }
+        end
     end
     rows[#rows + 1] = { key = "Doing", value = tostring(doing) .. (doing == 1 and " task" or " tasks") }
     if dTotal > 0 then

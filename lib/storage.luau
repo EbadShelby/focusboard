@@ -65,6 +65,7 @@ function Storage.publishSummary(state)
     local hm = Heatmap.build(state, 16)
     local todayBucket = state.activity and state.activity[Model.todayKey()]
     local todayCount = (todayBucket and todayBucket.entries) and #todayBucket.entries or 0
+    local nextDue = Model.nextDueCard(state)
 
     noctalia.state.set("summary", {
         rev = state.rev or 1,
@@ -72,6 +73,8 @@ function Storage.publishSummary(state)
         dailyDone = dailyDone,
         dailyTotal = dailyTotal,
         topTitle = Model.topDoingTitle(state),
+        nextDueTitle = nextDue and nextDue.title or nil,
+        nextDueAt = nextDue and nextDue.dueAt or nil,
         streak = hm.currentStreak or 0,
         todayCount = todayCount,
         showBarCount = state.showBarCount ~= false,

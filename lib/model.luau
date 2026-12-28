@@ -298,6 +298,7 @@ function Model.newState()
         motto = "",
         showSubtasksOnBoard = true,
         showBarCount = true,
+        completionSound = true,
         tags = {
             { id = "tag_work", name = "WORK" },
             { id = "tag_personal", name = "PERSONAL" },
@@ -349,6 +350,10 @@ function Model.ensureSchema(raw)
     end
     if type(st.showBarCount) ~= "boolean" then
         st.showBarCount = true
+        migrated = true
+    end
+    if type(st.completionSound) ~= "boolean" then
+        st.completionSound = true
         migrated = true
     end
 
@@ -474,6 +479,7 @@ function Model.ensureSchema(raw)
                     createdAt = tonumber(card.createdAt) or now,
                     enteredColumnAt = tonumber(card.enteredColumnAt) or now,
                     dueAt = tonumber(card.dueAt) or nil,
+                    dueNotified = card.dueNotified == true,
                     completedAt = tonumber(card.completedAt) or nil,
                     completedDay = type(card.completedDay) == "string" and card.completedDay or nil,
                     archived = card.archived == true,
@@ -752,6 +758,7 @@ function Model.addCard(state, columnId, title, tagIds)
         createdAt = now,
         enteredColumnAt = now,
         dueAt = nil,
+        dueNotified = false,
         completedAt = (col.role == "done") and now or nil,
         completedDay = (col.role == "done") and today or nil,
         archived = false,
@@ -814,11 +821,42 @@ function Model.setCardDueAt(state, cardId, dueAt)
     end
     if dueAt == nil or Model.isCardDone(state, card) then
         card.dueAt = nil
+        card.dueNotified = false
     else
         local ts = tonumber(dueAt)
         card.dueAt = (ts and ts > 0) and math.floor(ts) or nil
+        card.dueNotified = false
     end
     return true
+end
+
+function Model.nextDueCard(state)
+    local best = nil
+    for _, card in ipairs(state.cards) do
+        if not card.archived and not Model.isCardDone(state, card) and type(card.dueAt) == "number" and card.dueAt > 0 then
+            if best == nil or card.dueAt < best.dueAt then
+                best = card
+            end
+        end
+    end
+    return best
+end
+
+-- Marks any newly-expired active task countdowns as notified once and returns them.
+function Model.checkDueNotifications(state, nowSec)
+    local now = nowSec or Model.nowSec()
+    local fired = {}
+    for _, card in ipairs(state.cards) do
+        if not card.archived and not Model.isCardDone(state, card)
+            and type(card.dueAt) == "number" and card.dueAt > 0
+            and not card.dueNotified
+            and card.dueAt <= now
+        then
+            card.dueNotified = true
+            fired[#fired + 1] = card
+        end
+    end
+    return fired
 end
 
 function Model.toggleCardTag(state, cardId, tagId)
@@ -892,6 +930,7 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
     -- Honest activity log tracking & clear countdown timer when task moves to DONE
     if not wasDone and isNowDone then
         card.dueAt = nil
+        card.dueNotified = false
         card.completedAt = now
         card.completedDay = today
         Model.recordActivity(state, today, {
@@ -1172,6 +1211,33 @@ function Model.updateHabit(state, habitId, title, days)
     h.title = clean
     if type(days) == "table" then
         h.days = Model.normalizeDays(days)
+    end
+    return true
+end
+
+function Model.moveHabitBefore(state, habitId, beforeHabitId)
+    local habit, fromIdx = Model.getHabit(state, habitId)
+    if not habit or habitId == beforeHabitId then
+        return false
+    end
+    table.remove(state.habits, fromIdx)
+    if beforeHabitId == "__end__" or beforeHabitId == nil then
+        state.habits[#state.habits + 1] = habit
+    else
+        local inserted = false
+        for i, h in ipairs(state.habits) do
+            if h.id == beforeHabitId then
+                table.insert(state.habits, i, habit)
+                inserted = true
+                break
+            end
+        end
+        if not inserted then
+            state.habits[#state.habits + 1] = habit
+        end
+    end
+    for i, h in ipairs(state.habits) do
+        h.order = i
     end
     return true
 end

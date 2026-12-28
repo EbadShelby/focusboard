@@ -15,10 +15,6 @@
       "label": "Confirm before deleting",
       "description": "Require a second confirmation tap before deleting tasks, habits, or tags."
     },
-    "completion_sound": {
-      "label": "Completion sound",
-      "description": "Play a subtle chime when moving a task to DONE or checking off a daily habit."
-    },
     "bar_display": {
       "label": "Bar display mode",
       "description": "Choose whether the bar capsule shows live counts, your top active DOING task, or a minimal icon.",
@@ -111,6 +107,8 @@
     "show_subtasks_hint": "Expand checkable subtasks directly under tasks in TODO and DOING.",
     "show_bar_count_label": "Show task count in bar",
     "show_bar_count_hint": "Display doing and daily counts next to the bar icon.",
+    "completion_sound_label": "Completion sound",
+    "completion_sound_hint": "Play a subtle chime when completing tasks, habits, or timers.",
     "tags_title": "Category Tags",
     "tag_input_placeholder": "New tag name...",
     "cycle_color_hint": "Click tag to cycle color",

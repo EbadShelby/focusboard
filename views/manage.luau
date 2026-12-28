@@ -92,6 +92,28 @@ local function mottoCard(data, uiState, actions)
                 end,
             }),
         }),
+        ui.row({ gap = 8, align = "center" }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({
+                    text = tr("manage.completion_sound_label", "Completion sound"),
+                    fontSize = 12,
+                    fontWeight = "medium",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = tr("manage.completion_sound_hint", "Play a subtle chime when completing tasks, habits, or timers."),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                    maxWidth = 360,
+                }),
+            }),
+            ui.toggle({
+                checked = data.completionSound ~= false,
+                onChange = function(val)
+                    actions.setCompletionSound(val == "true")
+                end,
+            }),
+        }),
     })
 end
 

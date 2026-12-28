@@ -7,6 +7,8 @@ local Heatmap = require("../lib/heatmap.luau")
 
 local Daily = {}
 
+Daily.HABIT_DRAG_TYPE = "focusboard-habit"
+
 local LEFT_COL_WIDTH = 365
 local HEATMAP_WEEKS = 30
 local CELL_SIZE = 12
@@ -114,6 +116,19 @@ local function habitForm(uiState, actions)
     })
 end
 
+local function habitDropSlot(keySuffix, value)
+    return ui.dropZone({
+        key = "hslot-" .. keySuffix,
+        accepts = { Daily.HABIT_DRAG_TYPE },
+        value = value,
+        onDrop = "onHabitDropped",
+        height = 3,
+        radius = 6,
+        expandOnDrag = true,
+        hitSlop = 20,
+    })
+end
+
 local function habitRow(habit, isOffDay, uiState, actions)
     local armedDelete = uiState.pendingDeleteKey == ("habit:" .. habit.id)
     local sched = Model.daysScheduleLabel(habit.days)
@@ -148,7 +163,17 @@ local function habitRow(habit, isOffDay, uiState, actions)
                 actions.toggleHabit(habit.id)
             end,
         }),
-        ui.column({ flexGrow = 1, gap = 1 }, labelNodes),
+        ui.dragSource({
+            key = "hdrag-" .. habit.id,
+            dragType = Daily.HABIT_DRAG_TYPE,
+            payload = habit.id,
+            previewAncestor = 1,
+            liftFromLayout = true,
+            grabCursor = false,
+            flexGrow = 1,
+        }, {
+            ui.column({ gap = 1, paddingV = 2 }, labelNodes),
+        }),
     }
 
     if (habit.streak or 0) > 0 then
@@ -216,7 +241,12 @@ local function habitsSection(data, uiState, actions)
 
     local listRows = {}
     for _, h in ipairs(activeHabits) do
+        listRows[#listRows + 1] = habitDropSlot(h.id, h.id)
         listRows[#listRows + 1] = habitRow(h, false, uiState, actions)
+    end
+    if #activeHabits > 0 then
+        local tailTarget = (#offDayHabits > 0) and offDayHabits[1].id or "__end__"
+        listRows[#listRows + 1] = habitDropSlot("active-end", tailTarget)
     end
     if #activeHabits == 0 and #offDayHabits == 0 then
         listRows[#listRows + 1] = ui.label({
@@ -246,8 +276,10 @@ local function habitsSection(data, uiState, actions)
         })
         if uiState.showOffDayHabits then
             for _, h in ipairs(offDayHabits) do
+                listRows[#listRows + 1] = habitDropSlot("off-" .. h.id, h.id)
                 listRows[#listRows + 1] = habitRow(h, true, uiState, actions)
             end
+            listRows[#listRows + 1] = habitDropSlot("off-end", "__end__")
         end
     end
 

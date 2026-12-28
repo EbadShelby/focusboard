@@ -61,7 +61,6 @@ local uiState = {
     defaultWip = 3,
     autoArchive = "midnight",
     confirmDelete = true,
-    completionSound = true,
 }
 
 local render -- forward declaration
@@ -78,11 +77,7 @@ local function readSettings()
     uiState.autoArchive = (arch == "midnight" or arch == "week" or arch == "manual") and arch or "midnight"
 
     uiState.confirmDelete = noctalia.getConfig("confirm_delete") ~= false
-    uiState.completionSound = noctalia.getConfig("completion_sound") ~= false
     closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
-    if uiState.completionSound then
-        Storage.preloadDoneSound()
-    end
 end
 
 local function rolloverOpts()
@@ -128,6 +123,9 @@ local function ensureDataLoaded(forceReload)
             Storage.publishSummary(data)
         end
         lastLoadedRev = data.rev or 1
+        if data.completionSound ~= false then
+            Storage.preloadDoneSound()
+        end
     end
 end
 
@@ -591,7 +589,7 @@ function actions.toggleHabit(habitId)
     if h and Model.toggleHabit(data, habitId) then
         persist()
         if h.completedToday then
-            Storage.playDoneSound(uiState.completionSound)
+            Storage.playDoneSound(data.completionSound ~= false)
         end
     end
     render()
@@ -658,6 +656,15 @@ end
 
 function actions.setShowBarCount(enabled)
     data.showBarCount = (enabled == true)
+    persist()
+    render()
+end
+
+function actions.setCompletionSound(enabled)
+    data.completionSound = (enabled == true)
+    if data.completionSound then
+        Storage.preloadDoneSound()
+    end
     persist()
     render()
 end
@@ -944,8 +951,20 @@ function onCardDropped(cardId, value)
     if ok then
         persist()
         if info and not info.wasDone and info.isNowDone then
-            Storage.playDoneSound(uiState.completionSound)
+            Storage.playDoneSound(data.completionSound ~= false)
         end
+    end
+    render()
+end
+
+-- Drag-and-drop callback for reordering daily habits in views/daily.luau
+function onHabitDropped(habitId, beforeHabitId)
+    if type(habitId) ~= "string" or type(beforeHabitId) ~= "string" then
+        return
+    end
+    ensureDataLoaded(false)
+    if Model.moveHabitBefore(data, habitId, beforeHabitId) then
+        persist()
     end
     render()
 end
