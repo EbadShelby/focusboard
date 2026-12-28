@@ -299,6 +299,10 @@ function Model.newState()
         showSubtasksOnBoard = true,
         showBarCount = true,
         completionSound = true,
+        boards = {
+            { id = "board_default", name = "FocusBoard" },
+        },
+        activeBoardId = "board_default",
         tags = {
             { id = "tag_work", name = "WORK" },
             { id = "tag_personal", name = "PERSONAL" },
@@ -356,6 +360,47 @@ function Model.ensureSchema(raw)
         st.completionSound = true
         migrated = true
     end
+
+    -- Boards migration: seamlessly upgrade single-board state using existing motto as first board name
+    if type(st.boards) ~= "table" or #st.boards == 0 then
+        local firstName = Model.trim(st.motto)
+        if firstName == "" then
+            firstName = "FocusBoard"
+        end
+        st.boards = {
+            { id = "board_default", name = firstName },
+        }
+        st.activeBoardId = "board_default"
+        migrated = true
+    else
+        local cleanBoards = {}
+        local seenBoard = {}
+        for _, b in ipairs(st.boards) do
+            if type(b) == "table" and type(b.id) == "string" and b.id ~= "" and not seenBoard[b.id] then
+                seenBoard[b.id] = true
+                local bname = Model.trim(b.name)
+                cleanBoards[#cleanBoards + 1] = {
+                    id = b.id,
+                    name = bname ~= "" and bname or "Board",
+                }
+            end
+        end
+        if #cleanBoards == 0 then
+            cleanBoards = { { id = "board_default", name = "FocusBoard" } }
+            migrated = true
+        end
+        st.boards = cleanBoards
+    end
+
+    local boardById = {}
+    for _, b in ipairs(st.boards) do
+        boardById[b.id] = b
+    end
+    if type(st.activeBoardId) ~= "string" or not boardById[st.activeBoardId] then
+        st.activeBoardId = st.boards[1].id
+        migrated = true
+    end
+    local defaultBoardId = st.boards[1].id
 
     if type(st.tags) ~= "table" then
         st.tags = Model.newState().tags
@@ -440,6 +485,10 @@ function Model.ensureSchema(raw)
                 if colId ~= card.columnId then
                     migrated = true
                 end
+                local boardId = (type(card.boardId) == "string" and boardById[card.boardId]) and card.boardId or defaultBoardId
+                if boardId ~= card.boardId then
+                    migrated = true
+                end
                 local subs = {}
                 if type(card.subtasks) == "table" then
                     for _, sub in ipairs(card.subtasks) do
@@ -470,6 +519,7 @@ function Model.ensureSchema(raw)
                 end
                 cleanCards[#cleanCards + 1] = {
                     id = card.id,
+                    boardId = boardId,
                     columnId = colId,
                     order = tonumber(card.order) or i,
                     title = title,
@@ -539,6 +589,7 @@ function Model.ensureSchema(raw)
                             weight = tonumber(e.weight) or 1,
                             at = tonumber(e.at) or 0,
                             cardId = type(e.cardId) == "string" and e.cardId or nil,
+                            boardId = type(e.boardId) == "string" and e.boardId or nil,
                             habitId = type(e.habitId) == "string" and e.habitId or nil,
                         }
                     end
@@ -605,6 +656,91 @@ function Model.removeActivity(state, dayKey, sourceKey)
             end
         end
     end
+end
+
+-- Board operations
+function Model.getBoard(state, boardId)
+    for i, b in ipairs(state.boards or {}) do
+        if b.id == boardId then
+            return b, i
+        end
+    end
+    return nil, nil
+end
+
+function Model.activeBoard(state)
+    local b = Model.getBoard(state, state.activeBoardId)
+    if b then
+        return b
+    end
+    return state.boards and state.boards[1] or nil
+end
+
+function Model.setActiveBoard(state, boardId)
+    local b = Model.getBoard(state, boardId)
+    if not b then
+        return false
+    end
+    state.activeBoardId = b.id
+    return true
+end
+
+function Model.addBoard(state, name)
+    local clean = Model.trim(name)
+    if clean == "" then
+        return nil
+    end
+    local board = {
+        id = Model.newId("board"),
+        name = clean,
+    }
+    state.boards = state.boards or {}
+    state.boards[#state.boards + 1] = board
+    state.activeBoardId = board.id
+    return board
+end
+
+function Model.renameBoard(state, boardId, name)
+    local b = Model.getBoard(state, boardId)
+    local clean = Model.trim(name)
+    if not b or clean == "" then
+        return false
+    end
+    b.name = clean
+    if b.id == state.activeBoardId then
+        state.motto = clean
+    end
+    return true
+end
+
+function Model.deleteBoard(state, boardId)
+    if type(state.boards) ~= "table" or #state.boards <= 1 then
+        return false, "last_board"
+    end
+    local b, idx = Model.getBoard(state, boardId)
+    if not b then
+        return false, "not_found"
+    end
+    -- Remove active (non-archived) cards on this board; keep archived cards & activity log history intact
+    for i = #state.cards, 1, -1 do
+        local c = state.cards[i]
+        if c.boardId == boardId and not c.archived then
+            table.remove(state.cards, i)
+        end
+    end
+    table.remove(state.boards, idx)
+    if state.activeBoardId == boardId then
+        local nextIdx = math.min(idx, #state.boards)
+        state.activeBoardId = state.boards[nextIdx].id
+    end
+    -- Detach any remaining archived cards from deleted board safely
+    local fallbackId = state.boards[1].id
+    for _, c in ipairs(state.cards) do
+        if c.boardId == boardId then
+            c.boardId = fallbackId
+        end
+    end
+    return true, b.name
 end
 
 -- Lookup helpers
@@ -689,10 +825,11 @@ function Model.getHabit(state, habitId)
     return nil, nil
 end
 
-function Model.cardsInColumn(state, columnId)
+function Model.cardsInColumn(state, columnId, boardId)
+    local targetBoard = boardId or state.activeBoardId
     local list = {}
     for _, card in ipairs(state.cards) do
-        if not card.archived and card.columnId == columnId then
+        if not card.archived and card.columnId == columnId and card.boardId == targetBoard then
             list[#list + 1] = card
         end
     end
@@ -705,8 +842,8 @@ function Model.cardsInColumn(state, columnId)
     return list
 end
 
-local function renumberColumn(state, columnId)
-    local list = Model.cardsInColumn(state, columnId)
+local function renumberColumn(state, columnId, boardId)
+    local list = Model.cardsInColumn(state, columnId, boardId)
     for i, card in ipairs(list) do
         card.order = i
     end
@@ -735,7 +872,7 @@ function Model.isCardDoing(state, card)
 end
 
 -- Card operations
-function Model.addCard(state, columnId, title, tagIds)
+function Model.addCard(state, columnId, title, tagIds, boardId)
     local clean = Model.trim(title)
     if clean == "" then
         return nil
@@ -744,11 +881,13 @@ function Model.addCard(state, columnId, title, tagIds)
     if not col then
         return nil
     end
-    local existing = Model.cardsInColumn(state, col.id)
+    local targetBoard = boardId or state.activeBoardId or (state.boards and state.boards[1] and state.boards[1].id)
+    local existing = Model.cardsInColumn(state, col.id, targetBoard)
     local now = Model.nowSec()
     local today = Model.todayKey(now)
     local card = {
         id = Model.newId("card"),
+        boardId = targetBoard,
         columnId = col.id,
         order = #existing + 1,
         title = clean,
@@ -779,6 +918,7 @@ function Model.addCard(state, columnId, title, tagIds)
             weight = Model.CARD_WEIGHT,
             at = now,
             cardId = card.id,
+            boardId = card.boardId,
         })
     end
     return card
@@ -875,6 +1015,21 @@ function Model.toggleCardTag(state, cardId, tagId)
     return true
 end
 
+function Model.moveCardToBoard(state, cardId, targetBoardId)
+    local card = Model.getCard(state, cardId)
+    local board = Model.getBoard(state, targetBoardId)
+    if not card or not board or card.boardId == board.id then
+        return false
+    end
+    local prevBoardId = card.boardId
+    local colId = card.columnId
+    local targetSiblings = Model.cardsInColumn(state, colId, board.id)
+    card.boardId = board.id
+    card.order = #targetSiblings + 1
+    renumberColumn(state, colId, prevBoardId)
+    return true
+end
+
 function Model.moveCard(state, cardId, targetColId, slotIndex)
     local card = Model.getCard(state, cardId)
     local targetCol = Model.getColumn(state, targetColId)
@@ -888,9 +1043,10 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
     local now = Model.nowSec()
     local today = Model.todayKey(now)
 
-    -- Compute ordered sibling list in target column (excluding moving card)
+    -- Compute ordered sibling list in target column on the card's board (excluding moving card)
+    local cardBoard = card.boardId or state.activeBoardId
     local siblings = {}
-    for _, c in ipairs(Model.cardsInColumn(state, targetColId)) do
+    for _, c in ipairs(Model.cardsInColumn(state, targetColId, cardBoard)) do
         if c.id ~= card.id then
             siblings[#siblings + 1] = c
         end
@@ -900,7 +1056,7 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
     local insertPos = (targetCol.role == "done" and not wasDone) and 1 or (#siblings + 1)
     if type(slotIndex) == "number" then
         -- slotIndex is 1-based pre-removal position in the visual list
-        local rawList = Model.cardsInColumn(state, targetColId)
+        local rawList = Model.cardsInColumn(state, targetColId, cardBoard)
         local origPos = nil
         for i, c in ipairs(rawList) do
             if c.id == card.id then
@@ -923,7 +1079,7 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
     end
 
     if prevColId ~= targetColId then
-        renumberColumn(state, prevColId)
+        renumberColumn(state, prevColId, cardBoard)
         card.enteredColumnAt = now
     end
 
@@ -940,6 +1096,7 @@ function Model.moveCard(state, cardId, targetColId, slotIndex)
             weight = Model.CARD_WEIGHT,
             at = now,
             cardId = card.id,
+            boardId = card.boardId,
         })
     elseif wasDone and not isNowDone then
         if card.completedDay then
@@ -992,7 +1149,7 @@ function Model.deleteCard(state, cardId)
         Model.removeActivity(state, card.completedDay, "card:" .. card.id)
     end
     table.remove(state.cards, idx)
-    renumberColumn(state, colId)
+    renumberColumn(state, colId, card.boardId)
     return card
 end
 
@@ -1092,12 +1249,12 @@ function Model.deleteSubtask(state, cardId, subtaskId)
     return false
 end
 
--- Archive & Restore DONE cards
-function Model.archiveDoneCards(state, maxAgeDays)
+-- Archive & Restore DONE cards (pass boardId to scope to one board, or nil for all boards)
+function Model.archiveDoneCards(state, maxAgeDays, boardId)
     local today = Model.todayKey()
     local archivedCount = 0
     for _, card in ipairs(state.cards) do
-        if not card.archived and Model.isCardDone(state, card) then
+        if not card.archived and Model.isCardDone(state, card) and (boardId == nil or card.boardId == boardId) then
             local shouldArchive = false
             if maxAgeDays == nil or maxAgeDays <= 0 then
                 shouldArchive = true
@@ -1124,6 +1281,9 @@ function Model.restoreCard(state, cardId)
     local todoCol = Model.findColumnByRole(state, "normal") or state.columns[1]
     if not todoCol then
         return false
+    end
+    if not Model.getBoard(state, card.boardId) then
+        card.boardId = state.activeBoardId or (state.boards and state.boards[1] and state.boards[1].id)
     end
     card.archived = false
     return Model.moveCard(state, card.id, todoCol.id, nil)
@@ -1390,15 +1550,15 @@ function Model.activeDoingCount(state)
 end
 
 function Model.topDoingTitle(state)
-    for _, col in ipairs(state.columns) do
-        if col.role == "doing" then
-            local cards = Model.cardsInColumn(state, col.id)
-            if #cards > 0 then
-                return cards[1].title
+    local best = nil
+    for _, card in ipairs(state.cards) do
+        if not card.archived and Model.isCardDoing(state, card) then
+            if best == nil or (card.order or 0) < (best.order or 0) then
+                best = card
             end
         end
     end
-    return nil
+    return best and best.title or nil
 end
 
 -- Midnight rollover: resets habits, refreshes streaks, and auto-archives old DONE cards.

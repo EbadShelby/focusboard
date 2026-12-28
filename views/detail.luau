@@ -100,27 +100,52 @@ local function titleSection(card, uiState, actions)
 end
 
 local function tagsBar(data, card, actions)
-    local items = {
-        ui.label({ text = tr("detail.tags"), fontSize = 12, fontWeight = "bold", color = "on_surface_variant" }),
-    }
-    for _, tag in ipairs(data.tags) do
-        local attached = hasTag(card, tag.id)
-        local style = Model.tagStyle(tag)
-        items[#items + 1] = ui.button({
-            key = "dtag-" .. tag.id .. (attached and "-on" or ""),
-            text = (attached and "✓ " or "+ ") .. tag.name,
-            controlSize = "sm",
-            customFill = attached and style.fill or nil,
-            customBorder = attached and style.border or nil,
-            customText = attached and style.text or nil,
-            variant = attached and "primary" or "outline",
-            onClick = function()
-                actions.toggleCardTag(card.id, tag.id)
+    local items = {}
+    if #(data.tags or {}) > 0 then
+        items[#items + 1] = ui.label({ text = tr("detail.tags"), fontSize = 12, fontWeight = "bold", color = "on_surface_variant" })
+        for _, tag in ipairs(data.tags) do
+            local attached = hasTag(card, tag.id)
+            local style = Model.tagStyle(tag)
+            local colorKey = Model.normalizeTagColor(tag.color)
+            items[#items + 1] = ui.button({
+                key = "dtag-" .. tag.id .. "-" .. colorKey .. (attached and "-on" or ""),
+                text = (attached and "✓ " or "+ ") .. tag.name,
+                controlSize = "sm",
+                customFill = attached and style.fill or nil,
+                customBorder = attached and style.border or nil,
+                customText = attached and style.text or nil,
+                variant = attached and nil or "outline",
+                onClick = function()
+                    actions.toggleCardTag(card.id, tag.id)
+                end,
+            })
+        end
+    end
+
+    local boards = data.boards or {}
+    if #boards > 1 then
+        local names = {}
+        local selIdx = 0
+        for i, b in ipairs(boards) do
+            names[i] = b.name
+            if b.id == card.boardId then
+                selIdx = i - 1
+            end
+        end
+        items[#items + 1] = ui.spacer({ flexGrow = 1 })
+        items[#items + 1] = ui.label({ text = tr("detail.board_label", "Board:"), fontSize = 12, color = "on_surface_variant" })
+        items[#items + 1] = ui.select({
+            key = "detail-board-" .. card.id .. "-" .. tostring(card.boardId) .. "-" .. tostring(#boards),
+            options = names,
+            selectedIndex = selIdx,
+            width = 160,
+            onChange = function(pos)
+                actions.moveCardToBoardIndex(card.id, pos)
             end,
         })
     end
 
-    if #data.tags == 0 then
+    if #items == 0 then
         return nil
     end
     return ui.row({ gap = 6, align = "center" }, items)

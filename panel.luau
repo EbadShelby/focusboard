@@ -46,6 +46,7 @@ local uiState = {
     -- Manage state
     manageRev = 1,
     mottoDraft = "",
+    newBoardDraft = "",
     newTagName = "",
     newTagColor = "default",
     backupPath = Storage.DEFAULT_BACKUP_PATH,
@@ -65,8 +66,12 @@ local uiState = {
 
 local render -- forward declaration
 
-local function tr(key)
-    return noctalia.tr(key)
+local function tr(key, fallback)
+    local val = noctalia.tr(key)
+    if (val == nil or val == "" or val == key) and fallback ~= nil then
+        return fallback
+    end
+    return val
 end
 
 local function readSettings()
@@ -157,7 +162,9 @@ function actions.openManage()
     uiState.openCardId = nil
     uiState.editing = nil
     uiState.pendingDeleteKey = nil
-    uiState.mottoDraft = data.motto or ""
+    local curBoard = Model.activeBoard(data)
+    uiState.mottoDraft = curBoard and curBoard.name or "FocusBoard"
+    uiState.newBoardDraft = ""
     uiState.backupStatus = nil
     uiState.exportOverwritePath = nil
     uiState.wipeText = ""
@@ -201,13 +208,89 @@ end
 function actions.beginEdit(kind, id)
     uiState.editing = { kind = kind, id = id }
     uiState.pendingDeleteKey = nil
+    if kind == "newBoard" then
+        uiState.newBoardDraft = ""
+    end
     uiState.inputRev += 1
     render()
 end
 
 function actions.cancelEdit()
     uiState.editing = nil
+    uiState.newBoardDraft = ""
     uiState.pendingDeleteKey = nil
+    render()
+end
+
+-- Board switcher & CRUD actions
+function actions.setNewBoardDraft(text)
+    uiState.newBoardDraft = text or ""
+end
+
+function actions.createBoard(submittedText)
+    local name = Model.trim(type(submittedText) == "string" and submittedText or uiState.newBoardDraft)
+    if name == "" then
+        return
+    end
+    local board = Model.addBoard(data, name)
+    if board then
+        uiState.editing = nil
+        uiState.newBoardDraft = ""
+        uiState.mottoDraft = board.name
+        uiState.openCardId = nil
+        uiState.showAllDone = false
+        uiState.inputRev += 1
+        uiState.manageRev += 1
+        persist()
+    end
+    render()
+end
+
+function actions.selectBoard(boardId)
+    flushNotes()
+    if Model.setActiveBoard(data, boardId) then
+        local cur = Model.activeBoard(data)
+        uiState.mottoDraft = cur and cur.name or "FocusBoard"
+        uiState.openCardId = nil
+        uiState.editing = nil
+        uiState.showAllDone = false
+        uiState.pendingDeleteKey = nil
+        uiState.manageRev += 1
+        persist()
+    end
+    render()
+end
+
+function actions.selectBoardByIndex(pos)
+    local idx = (tonumber(pos) or -1) + 1
+    local board = data.boards and data.boards[idx]
+    if board and board.id ~= data.activeBoardId then
+        actions.selectBoard(board.id)
+    end
+end
+
+function actions.deleteBoard(boardId)
+    if #(data.boards or {}) <= 1 then
+        return
+    end
+    local key = "board:" .. boardId
+    if uiState.confirmDelete and uiState.pendingDeleteKey ~= key then
+        uiState.pendingDeleteKey = key
+        render()
+        return
+    end
+    local snap = snapshotJson()
+    local ok, removedName = Model.deleteBoard(data, boardId)
+    if ok then
+        uiState.pendingDeleteKey = nil
+        local cur = Model.activeBoard(data)
+        uiState.mottoDraft = cur and cur.name or "FocusBoard"
+        uiState.openCardId = nil
+        uiState.showAllDone = false
+        uiState.manageRev += 1
+        persist()
+        showToast(string.format(tr("toast.deleted_board", "Deleted board \"%s\""), removedName or "Board"), snap)
+    end
     render()
 end
 
@@ -229,7 +312,7 @@ end
 
 function actions.archiveDoneNow()
     local snap = snapshotJson()
-    local count = Model.archiveDoneCards(data, 0)
+    local count = Model.archiveDoneCards(data, 0, data.activeBoardId)
     if count > 0 then
         persist()
         showToast(string.format(tr("toast.archived_done"), count), snap)
@@ -284,6 +367,18 @@ end
 
 function actions.toggleCardTag(cardId, tagId)
     if Model.toggleCardTag(data, cardId, tagId) then
+        persist()
+    end
+    render()
+end
+
+function actions.moveCardToBoardIndex(cardId, pos)
+    local idx = (tonumber(pos) or -1) + 1
+    local board = data.boards and data.boards[idx]
+    if board and Model.moveCardToBoard(data, cardId, board.id) then
+        Model.setActiveBoard(data, board.id)
+        local cur = Model.activeBoard(data)
+        uiState.mottoDraft = cur and cur.name or "FocusBoard"
         persist()
     end
     render()
@@ -641,10 +736,16 @@ end
 
 function actions.saveMotto(submittedText)
     local val = Model.trim(type(submittedText) == "string" and submittedText or uiState.mottoDraft)
-    data.motto = val
-    uiState.mottoDraft = val
-    persist()
-    showToast(tr("toast.motto_saved"), nil)
+    if val == "" then
+        return
+    end
+    local cur = Model.activeBoard(data)
+    if cur and Model.renameBoard(data, cur.id, val) then
+        uiState.mottoDraft = val
+        uiState.manageRev += 1
+        persist()
+        showToast(tr("toast.board_renamed", "Board title updated"), nil)
+    end
     render()
 end
 
@@ -753,7 +854,8 @@ function actions.importBackup()
     if ok then
         data = res
         lastLoadedRev = data.rev or lastLoadedRev
-        uiState.mottoDraft = data.motto or ""
+        local cur = Model.activeBoard(data)
+        uiState.mottoDraft = cur and cur.name or "FocusBoard"
         uiState.manageRev += 1
         uiState.backupStatus = { text = tr("manage.import_ok"), isErr = false }
     else
@@ -774,7 +876,7 @@ function actions.resetAllData()
     local snap = snapshotJson()
     data = Model.newState()
     uiState.wipeText = ""
-    uiState.mottoDraft = ""
+    uiState.mottoDraft = "FocusBoard"
     uiState.manageRev += 1
     persist()
     showToast(tr("toast.data_reset"), snap)
@@ -783,9 +885,94 @@ end
 
 -- Header bar & Toast rendering
 local function headerBar()
-    local titleText = (type(data.motto) == "string" and data.motto ~= "") and data.motto or "FocusBoard"
+    local curBoard = Model.activeBoard(data)
+    local titleText = (curBoard and curBoard.name ~= "") and curBoard.name or "FocusBoard"
     local boardActive = (uiState.activeTab == "board") and (not uiState.manageOpen)
     local dailyActive = (uiState.activeTab == "daily") and (not uiState.manageOpen)
+    local boards = data.boards or {}
+
+    local leftNode
+    if uiState.editing ~= nil and uiState.editing.kind == "newBoard" then
+        leftNode = ui.row({ key = "hdr-new-board", gap = 6, align = "center", flexGrow = 1 }, {
+            ui.input({
+                key = "hdr-new-board-in-" .. tostring(uiState.inputRev),
+                value = uiState.newBoardDraft,
+                placeholder = tr("header.new_board_placeholder", "New board name..."),
+                width = 230,
+                controlSize = "sm",
+                focus = true,
+                onChange = actions.setNewBoardDraft,
+                onSubmit = actions.createBoard,
+            }),
+            ui.button({
+                text = tr("common.add"),
+                variant = "primary",
+                controlSize = "sm",
+                onClick = function()
+                    actions.createBoard()
+                end,
+            }),
+            ui.button({
+                glyph = "close",
+                variant = "ghost",
+                controlSize = "sm",
+                tooltip = tr("common.cancel"),
+                onClick = actions.cancelEdit,
+            }),
+        })
+    elseif #boards > 1 and not uiState.manageOpen then
+        local names = {}
+        local selIdx = 0
+        for i, b in ipairs(boards) do
+            names[i] = b.name
+            if b.id == data.activeBoardId then
+                selIdx = i - 1
+            end
+        end
+        leftNode = ui.row({ key = "hdr-board-picker", gap = 4, align = "center", flexGrow = 1 }, {
+            ui.select({
+                key = "hdr-board-sel-" .. tostring(data.activeBoardId) .. "-" .. tostring(#boards) .. "-" .. titleText,
+                options = names,
+                selectedIndex = selIdx,
+                width = 210,
+                onChange = actions.selectBoardByIndex,
+            }),
+            ui.button({
+                glyph = "plus",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = 0.7,
+                tooltip = tr("header.new_board", "New board"),
+                onClick = function()
+                    actions.beginEdit("newBoard", "new")
+                end,
+            }),
+        })
+    else
+        local leftItems = {
+            ui.label({
+                text = titleText,
+                fontSize = 16,
+                fontWeight = "bold",
+                color = "on_surface",
+                maxWidth = 420,
+                maxLines = 1,
+            }),
+        }
+        if not uiState.manageOpen then
+            leftItems[#leftItems + 1] = ui.button({
+                glyph = "plus",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = 0.55,
+                tooltip = tr("header.new_board", "New board"),
+                onClick = function()
+                    actions.beginEdit("newBoard", "new")
+                end,
+            })
+        end
+        leftNode = ui.row({ key = "hdr-title-row", gap = 4, align = "center", flexGrow = 1 }, leftItems)
+    end
 
     local rightNodes = {
         ui.row({ gap = 4, align = "center", fill = "surface_container/0.45", radius = 8, padding = 3 }, {
@@ -838,15 +1025,7 @@ local function headerBar()
     end
 
     return ui.row({ key = "panel-header", align = "center", gap = 10 }, {
-        ui.label({
-            text = titleText,
-            fontSize = 16,
-            fontWeight = "bold",
-            color = "on_surface",
-            maxWidth = 480,
-            maxLines = 1,
-            flexGrow = 1,
-        }),
+        leftNode,
         ui.row({ gap = 6, align = "center" }, rightNodes),
     })
 end
@@ -998,7 +1177,7 @@ function update()
     local curMin = os.date("%Y%m%d%H%M")
     if curMin ~= lastMinuteTick then
         lastMinuteTick = curMin
-        if data and not uiState.manageOpen and not uiState.timerEditorOpen and uiState.activeTab == "board" then
+        if data and not uiState.manageOpen and not uiState.timerEditorOpen and (uiState.activeTab == "board" or uiState.openCardId ~= nil) then
             for _, c in ipairs(data.cards or {}) do
                 if not c.archived and type(c.dueAt) == "number" and c.dueAt > 0 then
                     render()

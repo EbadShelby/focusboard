@@ -14,6 +14,144 @@ local function tr(key, fallback)
 end
 
 local function mottoCard(data, uiState, actions)
+    local boards = data.boards or {}
+    local curBoard = Model.activeBoard(data)
+    local curId = curBoard and curBoard.id or ""
+    local canDeleteBoard = #boards > 1
+    local armedBoardDelete = uiState.pendingDeleteKey == ("board:" .. curId)
+
+    local renameRowItems = {
+        ui.input({
+            key = "motto-input-" .. tostring(uiState.manageRev) .. "-" .. curId,
+            value = uiState.mottoDraft,
+            placeholder = tr("manage.board_name_placeholder", "Board name..."),
+            flexGrow = 1,
+            onChange = actions.setMottoDraft,
+            onSubmit = actions.saveMotto,
+        }),
+        ui.button({
+            text = tr("common.save"),
+            variant = "primary",
+            controlSize = "sm",
+            onClick = function()
+                actions.saveMotto()
+            end,
+        }),
+    }
+    if canDeleteBoard then
+        renameRowItems[#renameRowItems + 1] = ui.button({
+            key = "del-board-" .. curId .. (armedBoardDelete and "-arm" or ""),
+            glyph = armedBoardDelete and "alert-triangle" or "trash",
+            variant = armedBoardDelete and "destructive" or "ghost",
+            controlSize = "sm",
+            tooltip = armedBoardDelete and tr("common.confirm_delete_tap") or tr("manage.delete_board", "Delete board"),
+            onClick = function()
+                actions.deleteBoard(curId)
+            end,
+        })
+    end
+
+    local cardNodes = {
+        ui.row({ align = "center", gap = 6 }, {
+            ui.label({ text = tr("manage.boards_title", "Boards"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            ui.button({
+                glyph = "plus",
+                text = tr("header.new_board", "New board"),
+                variant = "ghost",
+                controlSize = "sm",
+                onClick = function()
+                    actions.beginEdit("newBoard", "new")
+                end,
+            }),
+        }),
+    }
+
+    if #boards > 1 then
+        local names = {}
+        local selIdx = 0
+        for i, b in ipairs(boards) do
+            names[i] = b.name
+            if b.id == data.activeBoardId then
+                selIdx = i - 1
+            end
+        end
+        cardNodes[#cardNodes + 1] = ui.select({
+            key = "mboard-sel-" .. tostring(data.activeBoardId) .. "-" .. tostring(#boards) .. "-" .. tostring(uiState.manageRev),
+            options = names,
+            selectedIndex = selIdx,
+            onChange = actions.selectBoardByIndex,
+        })
+    end
+
+    cardNodes[#cardNodes + 1] = ui.row({ gap = 6, align = "center" }, renameRowItems)
+    cardNodes[#cardNodes + 1] = ui.separator()
+    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.label({
+                text = tr("manage.show_subtasks_label", "Show subtasks on board"),
+                fontSize = 12,
+                fontWeight = "medium",
+                color = "on_surface",
+            }),
+            ui.label({
+                text = tr("manage.show_subtasks_hint", "Expand checkable subtasks directly under tasks in TODO and DOING."),
+                fontSize = 11,
+                color = "on_surface_variant",
+                maxWidth = 360,
+            }),
+        }),
+        ui.toggle({
+            checked = data.showSubtasksOnBoard ~= false,
+            onChange = function(val)
+                actions.setShowSubtasksOnBoard(val == "true")
+            end,
+        }),
+    })
+    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.label({
+                text = tr("manage.show_bar_count_label", "Show task count in bar"),
+                fontSize = 12,
+                fontWeight = "medium",
+                color = "on_surface",
+            }),
+            ui.label({
+                text = tr("manage.show_bar_count_hint", "Display doing and daily counts next to the bar icon."),
+                fontSize = 11,
+                color = "on_surface_variant",
+                maxWidth = 360,
+            }),
+        }),
+        ui.toggle({
+            checked = data.showBarCount ~= false,
+            onChange = function(val)
+                actions.setShowBarCount(val == "true")
+            end,
+        }),
+    })
+    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.label({
+                text = tr("manage.completion_sound_label", "Completion sound"),
+                fontSize = 12,
+                fontWeight = "medium",
+                color = "on_surface",
+            }),
+            ui.label({
+                text = tr("manage.completion_sound_hint", "Play a subtle chime when completing tasks, habits, or timers."),
+                fontSize = 11,
+                color = "on_surface_variant",
+                maxWidth = 360,
+            }),
+        }),
+        ui.toggle({
+            checked = data.completionSound ~= false,
+            onChange = function(val)
+                actions.setCompletionSound(val == "true")
+            end,
+        }),
+    })
+
     return ui.column({
         gap = 8,
         padding = 10,
@@ -21,100 +159,7 @@ local function mottoCard(data, uiState, actions)
         fill = "surface_container/0.22",
         border = "outline_variant/0.25",
         borderWidth = 1,
-    }, {
-        ui.label({ text = tr("manage.motto_title"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
-        ui.label({
-            text = tr("manage.motto_hint"),
-            fontSize = 11,
-            color = "on_surface_variant",
-            maxWidth = 430,
-        }),
-        ui.row({ gap = 6, align = "center" }, {
-            ui.input({
-                key = "motto-input-" .. tostring(uiState.manageRev),
-                value = uiState.mottoDraft,
-                placeholder = tr("manage.motto_input_placeholder", "Board title or motto..."),
-                flexGrow = 1,
-                onChange = actions.setMottoDraft,
-                onSubmit = actions.saveMotto,
-            }),
-            ui.button({
-                text = tr("common.save"),
-                variant = "primary",
-                controlSize = "sm",
-                onClick = function()
-                    actions.saveMotto()
-                end,
-            }),
-        }),
-        ui.separator(),
-        ui.row({ gap = 8, align = "center" }, {
-            ui.column({ flexGrow = 1, gap = 1 }, {
-                ui.label({
-                    text = tr("manage.show_subtasks_label", "Show subtasks on board"),
-                    fontSize = 12,
-                    fontWeight = "medium",
-                    color = "on_surface",
-                }),
-                ui.label({
-                    text = tr("manage.show_subtasks_hint", "Expand checkable subtasks directly under tasks in TODO and DOING."),
-                    fontSize = 11,
-                    color = "on_surface_variant",
-                    maxWidth = 360,
-                }),
-            }),
-            ui.toggle({
-                checked = data.showSubtasksOnBoard ~= false,
-                onChange = function(val)
-                    actions.setShowSubtasksOnBoard(val == "true")
-                end,
-            }),
-        }),
-        ui.row({ gap = 8, align = "center" }, {
-            ui.column({ flexGrow = 1, gap = 1 }, {
-                ui.label({
-                    text = tr("manage.show_bar_count_label", "Show task count in bar"),
-                    fontSize = 12,
-                    fontWeight = "medium",
-                    color = "on_surface",
-                }),
-                ui.label({
-                    text = tr("manage.show_bar_count_hint", "Display doing and daily counts next to the bar icon."),
-                    fontSize = 11,
-                    color = "on_surface_variant",
-                    maxWidth = 360,
-                }),
-            }),
-            ui.toggle({
-                checked = data.showBarCount ~= false,
-                onChange = function(val)
-                    actions.setShowBarCount(val == "true")
-                end,
-            }),
-        }),
-        ui.row({ gap = 8, align = "center" }, {
-            ui.column({ flexGrow = 1, gap = 1 }, {
-                ui.label({
-                    text = tr("manage.completion_sound_label", "Completion sound"),
-                    fontSize = 12,
-                    fontWeight = "medium",
-                    color = "on_surface",
-                }),
-                ui.label({
-                    text = tr("manage.completion_sound_hint", "Play a subtle chime when completing tasks, habits, or timers."),
-                    fontSize = 11,
-                    color = "on_surface_variant",
-                    maxWidth = 360,
-                }),
-            }),
-            ui.toggle({
-                checked = data.completionSound ~= false,
-                onChange = function(val)
-                    actions.setCompletionSound(val == "true")
-                end,
-            }),
-        }),
-    })
+    }, cardNodes)
 end
 
 local function tagsCard(data, uiState, actions)

@@ -522,6 +522,17 @@ local function inspectorCard(data, selectedDay, todayKey, actions)
             local linkedCard = e.cardId and Model.getCard(data, e.cardId) or nil
             local isArchivedCard = e.kind == "card" and linkedCard ~= nil and linkedCard.archived == true
             local timeStr = Model.formatTime(e.at)
+            local metaParts = { kindTag }
+            if #(data.boards or {}) > 1 then
+                local bId = (linkedCard and linkedCard.boardId) or e.boardId
+                local board = bId and Model.getBoard(data, bId) or nil
+                if board and board.name ~= "" then
+                    metaParts[#metaParts + 1] = board.name
+                end
+            end
+            if timeStr ~= "" then
+                metaParts[#metaParts + 1] = timeStr
+            end
 
             local rowItems = {
                 ui.glyph({ name = glyphName, size = 14, color = glyphColor }),
@@ -534,7 +545,7 @@ local function inspectorCard(data, selectedDay, todayKey, actions)
                         maxLines = 1,
                     }),
                     ui.label({
-                        text = kindTag .. (timeStr ~= "" and (" · " .. timeStr) or ""),
+                        text = table.concat(metaParts, " · "),
                         fontSize = 10,
                         color = "on_surface_variant",
                     }),

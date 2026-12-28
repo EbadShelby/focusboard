@@ -12,7 +12,7 @@ A minimal, zero-dependency productivity hub for Noctalia Shell v5 combining a **
 
 ## Features
 
-- **Minimal Kanban Board (`Board` tab):** Clean 3-column `TODO`, `DOING`, and `DONE` workflow with subtle column accents (`primary`, red `error`, emerald green).
+- **Minimal Kanban Boards (`Board` tab):** Clean 3-column `TODO`, `DOING`, and `DONE` workflow with multi-board switching (`+` in header or `⚙` Settings), while sharing your tags, daily habits, and consistency heatmap across all boards.
   - Drag-and-drop tasks within and across columns, quiet ghost `+ Add task` button, soft WIP counter on `DOING`.
   - Inline checkable subtasks directly on the board (toggled on by default in `⚙`), plus full Markdown notes and checklists in Task Detail.
   - Theme-native category tags (defaulting to your active theme's `primary`, with optional soft color accents managed in `⚙`).
