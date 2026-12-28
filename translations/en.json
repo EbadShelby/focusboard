@@ -11,21 +11,15 @@
       "week": "After 7 days",
       "manual": "Manual only"
     },
-    "pinned_midnight": {
-      "label": "Today's Focus at midnight",
-      "description": "Whether unfinished pinned focus cards clear each morning for a fresh slate or carry over.",
-      "clear": "Clear for a fresh slate",
-      "keep": "Carry over unfinished"
-    },
     "confirm_delete": {
       "label": "Confirm before deleting",
-      "description": "Require a second confirmation tap before deleting non-empty columns, cards, habits, or tags."
+      "description": "Require a second confirmation tap before deleting cards, habits, or tags."
     },
     "bar_display": {
       "label": "Bar display mode",
-      "description": "Choose whether the bar capsule shows live counts, your top pinned DOING task, or a minimal icon.",
+      "description": "Choose whether the bar capsule shows live counts, your top active DOING task, or a minimal icon.",
       "counts": "Doing & daily counts",
-      "pinned": "Pinned focus task",
+      "doing": "Active DOING task",
       "icon": "Icon only"
     }
   },
@@ -50,21 +44,7 @@
   },
   "board": {
     "add_card_placeholder": "+ Add card...",
-    "add_column": "Add column",
-    "new_column": "New column",
-    "column_placeholder": "e.g. Prep, Review...",
-    "edit_column": "Edit column",
-    "move_left": "Move column left",
-    "move_right": "Move column right",
-    "delete_column": "Delete column",
-    "delete_col_confirm": "Delete \"%s\" and its %d card(s)?",
-    "last_done_hint": "Keep at least one Done column for completions and heatmap history",
-    "role_normal": "Normal",
-    "role_doing": "Doing",
-    "role_done": "Done",
     "wip_exceeded": "Over WIP limit — consider finishing active cards before pulling more",
-    "pin_focus": "Pin to Today's Focus (max 3)",
-    "unpin_focus": "Unpin from Today's Focus",
     "has_notes": "Has notes",
     "aging_hint": "Time spent in this column",
     "archive_done": "Archive %d done",
@@ -82,8 +62,6 @@
     "tags": "Tags:",
     "new_tag": "Tag",
     "new_tag_placeholder": "Tag name...",
-    "focus": "Focus",
-    "focused": "Focused",
     "move_up": "Move up in column",
     "move_down": "Move down in column",
     "subtasks": "Subtasks",
@@ -97,10 +75,6 @@
     "preview": "Preview"
   },
   "daily": {
-    "focus_title": "Today's Focus",
-    "focus_empty": "Pin up to 3 cards from the Board (★) to lock in your top priorities for today.",
-    "complete_card": "Mark card Done",
-    "reopen_card": "Move card back to active",
     "habits_title": "Daily Habits",
     "habits_empty": "Add recurring daily routines. They auto-reset at midnight and track your streak.",
     "rest_day": "No habits scheduled today — rest day.",
@@ -157,11 +131,9 @@
   "toast": {
     "completed_card": "Completed \"%s\"",
     "deleted_card": "Deleted \"%s\"",
-    "deleted_column": "Deleted column \"%s\"",
     "deleted_habit": "Deleted habit \"%s\"",
     "archived_done": "Archived %d completed card(s) to Heatmap history",
     "restored_card": "Card restored to board",
-    "focus_limit": "Today's Focus holds up to 3 cards — unpin one first",
     "motto_saved": "Board motto updated",
     "rollover_done": "Daily rollover applied",
     "rollover_uptodate": "Already up to date for today",

@@ -1,6 +1,6 @@
 --!nonstrict
--- Tab 2: Today's Focus (pinned Kanban cards), Recurring Daily Habits,
--- 20-week GitHub Consistency Heatmap (All / Tasks / Dailies), and clickable Day Inspector.
+-- Tab 2: Recurring Daily Habits, 30-week GitHub Consistency Heatmap (All / Tasks / Dailies),
+-- and clickable Day Inspector.
 
 local Model = require("../lib/model.luau")
 local Heatmap = require("../lib/heatmap.luau")
@@ -24,107 +24,6 @@ local function daysContain(days, d)
         end
     end
     return false
-end
-
-local function focusSection(data, uiState, actions)
-    local pinned = Model.pinnedFocusCards(data, uiState.pinnedMidnight)
-    local doneCount = 0
-    for _, card in ipairs(pinned) do
-        if Model.isCardDone(data, card) then
-            doneCount += 1
-        end
-    end
-
-    local rows = {}
-    if #pinned == 0 then
-        rows[#rows + 1] = ui.label({
-            text = tr("daily.focus_empty"),
-            fontSize = 12,
-            color = "on_surface_variant",
-            opacity = 0.75,
-            maxWidth = LEFT_COL_WIDTH - 24,
-        })
-    else
-        for _, card in ipairs(pinned) do
-            local isDone = Model.isCardDone(data, card)
-            local firstTag = (card.tagIds and #card.tagIds > 0) and Model.getTag(data, card.tagIds[1]) or nil
-            local rowItems = {
-                ui.button({
-                    key = "foc-chk-" .. card.id .. (isDone and "-on" or ""),
-                    glyph = isDone and "circle-check" or "circle",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    tooltip = isDone and tr("daily.reopen_card") or tr("daily.complete_card"),
-                    onClick = function()
-                        actions.toggleFocusCardDone(card.id)
-                    end,
-                }),
-                ui.button({
-                    key = "foc-open-" .. card.id,
-                    text = card.title,
-                    variant = "ghost",
-                    controlSize = "sm",
-                    contentAlign = "start",
-                    flexGrow = 1,
-                    opacity = isDone and 0.65 or 1,
-                    onClick = function()
-                        actions.openCard(card.id)
-                    end,
-                }),
-            }
-            if firstTag then
-                local style = Model.tagStyle(firstTag)
-                rowItems[#rowItems + 1] = ui.box({
-                    width = 8,
-                    height = 8,
-                    radius = 4,
-                    fill = style.swatch,
-                    tooltip = firstTag.name,
-                })
-            end
-            rowItems[#rowItems + 1] = ui.button({
-                glyph = "close",
-                variant = "ghost",
-                controlSize = "sm",
-                opacity = 0.65,
-                tooltip = tr("board.unpin_focus"),
-                onClick = function()
-                    actions.togglePinFocus(card.id)
-                end,
-            })
-
-            rows[#rows + 1] = ui.row({
-                key = "focus-row-" .. card.id,
-                gap = 4,
-                align = "center",
-                paddingH = 6,
-                paddingV = 4,
-                radius = 8,
-                fill = isDone and "primary/0.10" or "surface_container/0.5",
-            }, rowItems)
-        end
-    end
-
-    return ui.column({
-        gap = 6,
-        padding = 10,
-        radius = 12,
-        fill = "surface_container/0.22",
-        border = "outline_variant/0.25",
-        borderWidth = 1,
-    }, {
-        ui.row({ align = "center", gap = 6 }, {
-            ui.glyph({ name = "star-filled", size = 14, color = "primary" }),
-            ui.label({ text = tr("daily.focus_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
-            ui.label({
-                text = string.format("%d/%d", doneCount, #pinned > 0 and #pinned or Model.MAX_PINNED_FOCUS),
-                fontSize = 11,
-                fontWeight = "bold",
-                color = (#pinned > 0 and doneCount == #pinned) and "primary" or "on_surface_variant",
-            }),
-        }),
-        ui.column({ gap = 4 }, rows),
-    })
 end
 
 local function habitForm(uiState, actions)
@@ -671,7 +570,6 @@ function Daily.render(data, uiState, actions)
 
     return ui.row({ key = "daily-tab-root", flexGrow = 1, gap = 12, align = "stretch" }, {
         ui.column({ width = LEFT_COL_WIDTH, gap = 10 }, {
-            focusSection(data, uiState, actions),
             habitsSection(data, uiState, actions),
         }),
         ui.column({ flexGrow = 1, gap = 10 }, {

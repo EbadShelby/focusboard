@@ -1,6 +1,6 @@
 # FocusBoard
 
-A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a customizable **Kanban board**, **Today's Focus + recurring daily habits**, and a **20-week GitHub-style consistency heatmap**.
+A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a minimal **TODO / DOING / DONE Kanban board**, **recurring daily habits**, and a **30-week GitHub-style consistency heatmap**.
 
 ## Plugin
 
@@ -12,20 +12,19 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a cust
 
 ## Features
 
-- **Customizable Kanban Board (`Board` tab):** Starts with `TODO`, `DOING`, and `DONE`, and lets you add, rename, reorder, or remove columns (`Prep`, `Review`, etc.) with semantic roles (`Normal`, `Doing`, `Done`).
+- **Minimal Kanban Board (`Board` tab):** Clean 3-column `TODO`, `DOING`, and `DONE` workflow.
   - Drag-and-drop cards within and across columns.
-  - Soft WIP nudge counter on `Doing` columns (`2/3`, highlights when exceeded without blocking).
+  - Soft WIP nudge counter on `DOING` (`2/3`, highlights when exceeded without blocking).
   - Automatic time-in-column aging badges (`⌛ 19h`, `⌛ 3d`).
-  - Color category tags, subtask checklists (`1/3`), Markdown notes, quick search & tag filtering.
+  - Theme-native category tags (defaulting to your current theme's `primary`), subtask checklists (`1/3`), Markdown notes, quick search & tag filtering.
   - `DONE` cards roll cleanly into Heatmap history (auto-archive at midnight, after 7 days, or manually) so the board never becomes a graveyard.
-- **Today's Focus & Daily Habits (`Daily & Activity` tab):**
-  - Pin up to 3 Kanban cards (`★`) into Today's Focus and check them off directly.
+- **Daily Habits (`Daily & Activity` tab):**
   - Recurring daily habits scheduled by weekday (`Every day`, `Weekdays`, `Weekends`, or custom `M–S`) with midnight auto-reset and off-day-aware streaks.
 - **GitHub Consistency Heatmap (`Daily & Activity` tab):**
-  - 20-week clickable activity grid with `All` / `Tasks` / `Dailies` filter pills and streak KPIs.
+  - Compact 30-week clickable activity grid with `All` / `Tasks` / `Dailies` filter pills and streak KPIs.
   - Honest rollback: unchecking a habit/subtask or moving a card back out of `DONE` removes that completion cleanly.
   - Click any day to inspect every completed card, subtask, and habit—and restore archived cards back to the board with one click.
-- **Smart Bar Widget (`bar`):** Shows live `doing · daily` counts, your top pinned focus task, or a minimal icon. Left-click opens `Board`; right-click jumps straight to `Daily & Activity`.
+- **Smart Bar Widget (`bar`):** Shows live `doing · daily` counts, your top active `DOING` task, or a minimal icon. Left-click opens `Board`; right-click jumps straight to `Daily & Activity`.
 - **Pure-Luau JSON Backup:** Export and validate/import backups directly from the `⚙` Manage view (saves `state.pre_import.json` before overwriting).
 
 ## Settings
@@ -34,9 +33,8 @@ A clean, zero-dependency productivity hub for Noctalia Shell v5 combining a cust
 | --- | --- | --- | --- |
 | `wip_limit` | `int` | `3` | Default soft WIP limit for `Doing` columns (`0` disables). |
 | `auto_archive_done` | `select` | `midnight` | Auto-archive `DONE` cards `midnight`, `week` (7 days), or `manual`. |
-| `pinned_midnight` | `select` | `clear` | Whether unfinished Today's Focus pins `clear` at midnight or `keep`. |
-| `confirm_delete` | `bool` | `true` | Require confirmation before deleting non-empty columns, cards, habits, or tags. |
-| `bar_display` *(widget)* | `select` | `counts` | Bar widget style: `counts`, `pinned`, or `icon`. |
+| `confirm_delete` | `bool` | `true` | Require confirmation before deleting cards, habits, or tags. |
+| `bar_display` *(widget)* | `select` | `counts` | Bar widget style: `counts`, `doing`, or `icon`. |
 
 ## Panel & IPC Commands
 

@@ -5,7 +5,6 @@
 local Model = {}
 
 Model.SCHEMA_VERSION = 1
-Model.MAX_PINNED_FOCUS = 3
 Model.CARD_WEIGHT = 2
 Model.SUBTASK_WEIGHT = 1
 Model.HABIT_WEIGHT = 1
@@ -274,36 +273,51 @@ function Model.ensureSchema(raw)
         st.tags = cleanTags
     end
 
-    if type(st.columns) ~= "table" or #st.columns == 0 then
-        st.columns = Model.newState().columns
-        migrated = true
-    else
-        local cleanCols = {}
-        local seenCol = {}
+    local defaultCols = {
+        { id = "col_todo", name = "TODO", role = "normal", wipLimit = 0 },
+        { id = "col_doing", name = "DOING", role = "doing", wipLimit = 0 },
+        { id = "col_done", name = "DONE", role = "done", wipLimit = 0 },
+    }
+    -- Map any legacy/custom column IDs onto the fixed TODO / DOING / DONE columns
+    local roleByOldId = {}
+    if type(st.columns) == "table" then
         for _, col in ipairs(st.columns) do
-            if type(col) == "table" and type(col.id) == "string" and col.id ~= "" and not seenCol[col.id] then
-                seenCol[col.id] = true
-                local name = Model.trim(col.name)
-                cleanCols[#cleanCols + 1] = {
-                    id = col.id,
-                    name = name ~= "" and name or "Column",
-                    role = normalizeRole(col.role),
-                    wipLimit = math.max(0, math.floor(tonumber(col.wipLimit) or 0)),
-                }
+            if type(col) == "table" and type(col.id) == "string" then
+                roleByOldId[col.id] = normalizeRole(col.role)
             end
         end
-        if #cleanCols == 0 then
-            cleanCols = Model.newState().columns
-            migrated = true
+    end
+    local needsColReset = (type(st.columns) ~= "table") or (#st.columns ~= 3)
+    if not needsColReset then
+        for i, dc in ipairs(defaultCols) do
+            local cur = st.columns[i]
+            if type(cur) ~= "table" or cur.id ~= dc.id or cur.role ~= dc.role then
+                needsColReset = true
+                break
+            end
         end
-        st.columns = cleanCols
+    end
+    if needsColReset then
+        st.columns = defaultCols
+        migrated = true
     end
 
     local colById = {}
     for _, col in ipairs(st.columns) do
         colById[col.id] = col
     end
-    local fallbackColId = st.columns[1].id
+    local function resolveColumnId(oldId)
+        if colById[oldId] then
+            return oldId
+        end
+        local oldRole = roleByOldId[oldId]
+        if oldRole == "doing" then
+            return "col_doing"
+        elseif oldRole == "done" then
+            return "col_done"
+        end
+        return "col_todo"
+    end
 
     if type(st.cards) ~= "table" then
         st.cards = {}
@@ -315,7 +329,10 @@ function Model.ensureSchema(raw)
         for i, card in ipairs(st.cards) do
             if type(card) == "table" and type(card.id) == "string" and card.id ~= "" and not seenCard[card.id] then
                 seenCard[card.id] = true
-                local colId = colById[card.columnId] and card.columnId or fallbackColId
+                local colId = resolveColumnId(card.columnId)
+                if colId ~= card.columnId then
+                    migrated = true
+                end
                 local subs = {}
                 if type(card.subtasks) == "table" then
                     for _, sub in ipairs(card.subtasks) do
@@ -352,7 +369,6 @@ function Model.ensureSchema(raw)
                     notes = type(card.notes) == "string" and card.notes or "",
                     tagIds = tagIds,
                     subtasks = subs,
-                    pinnedForDay = type(card.pinnedForDay) == "string" and card.pinnedForDay or nil,
                     createdAt = tonumber(card.createdAt) or now,
                     enteredColumnAt = tonumber(card.enteredColumnAt) or now,
                     completedAt = tonumber(card.completedAt) or nil,
@@ -648,98 +664,6 @@ function Model.isCardDoing(state, card)
     return col ~= nil and col.role == "doing"
 end
 
--- Column operations
-function Model.addColumn(state, name, role)
-    local clean = Model.trim(name)
-    if clean == "" then
-        return nil
-    end
-    local col = {
-        id = Model.newId("col"),
-        name = clean,
-        role = normalizeRole(role),
-        wipLimit = 0,
-    }
-    state.columns[#state.columns + 1] = col
-    return col
-end
-
-function Model.renameColumn(state, columnId, name)
-    local col = Model.getColumn(state, columnId)
-    local clean = Model.trim(name)
-    if not col or clean == "" then
-        return false
-    end
-    col.name = clean
-    return true
-end
-
-function Model.setColumnRole(state, columnId, role)
-    local col = Model.getColumn(state, columnId)
-    if not col then
-        return false
-    end
-    local nextRole = normalizeRole(role)
-    if col.role == nextRole then
-        return false
-    end
-    if col.role == "done" and nextRole ~= "done" and Model.countColumnsWithRole(state, "done") <= 1 then
-        return false, "last_done"
-    end
-    col.role = nextRole
-    return true
-end
-
-function Model.setColumnWip(state, columnId, wipLimit)
-    local col = Model.getColumn(state, columnId)
-    if not col then
-        return false
-    end
-    col.wipLimit = math.max(0, math.min(20, math.floor(tonumber(wipLimit) or 0)))
-    return true
-end
-
-function Model.moveColumn(state, columnId, delta)
-    local _, idx = Model.getColumn(state, columnId)
-    if not idx then
-        return false
-    end
-    local target = idx + delta
-    if target < 1 or target > #state.columns then
-        return false
-    end
-    state.columns[idx], state.columns[target] = state.columns[target], state.columns[idx]
-    return true
-end
-
-function Model.deleteColumn(state, columnId, deleteCards)
-    local col, idx = Model.getColumn(state, columnId)
-    if not col or #state.columns <= 1 then
-        return false, "only_column"
-    end
-    if col.role == "done" and Model.countColumnsWithRole(state, "done") <= 1 then
-        return false, "last_done"
-    end
-    local cards = Model.cardsInColumn(state, columnId)
-    if #cards > 0 and not deleteCards then
-        return false, "not_empty"
-    end
-    -- Delete active cards inside this column; keep archived cards detached safely on fallback column
-    local fallbackId = (idx > 1) and state.columns[idx - 1].id or state.columns[idx + 1].id
-    for i = #state.cards, 1, -1 do
-        local c = state.cards[i]
-        if c.columnId == columnId then
-            if c.archived then
-                c.columnId = fallbackId
-            else
-                table.remove(state.cards, i)
-            end
-        end
-    end
-    table.remove(state.columns, idx)
-    return true
-end
-
 -- Card operations
 function Model.addCard(state, columnId, title, tagIds)
     local clean = Model.trim(title)
@@ -761,7 +685,6 @@ function Model.addCard(state, columnId, title, tagIds)
         notes = "",
         tagIds = {},
         subtasks = {},
-        pinnedForDay = nil,
         createdAt = now,
         enteredColumnAt = now,
         completedAt = (col.role == "done") and now or nil,
@@ -1049,56 +972,6 @@ function Model.deleteSubtask(state, cardId, subtaskId)
     return false
 end
 
--- Today's Focus pinning (1-3 Kanban cards)
-function Model.pinnedFocusCards(state, keepMode)
-    local today = Model.todayKey()
-    local out = {}
-    for _, card in ipairs(state.cards) do
-        if card.pinnedForDay ~= nil then
-            local match = (keepMode == "keep") or (card.pinnedForDay == today)
-            if match and (not card.archived or card.completedDay == today) then
-                out[#out + 1] = card
-            end
-        end
-    end
-    table.sort(out, function(a, b)
-        local aDone = Model.isCardDone(state, a) and 1 or 0
-        local bDone = Model.isCardDone(state, b) and 1 or 0
-        if aDone ~= bDone then
-            return aDone < bDone
-        end
-        return (a.enteredColumnAt or 0) < (b.enteredColumnAt or 0)
-    end)
-    return out
-end
-
-function Model.isCardPinned(card, keepMode)
-    if not card or card.pinnedForDay == nil then
-        return false
-    end
-    if keepMode == "keep" then
-        return true
-    end
-    return card.pinnedForDay == Model.todayKey()
-end
-
-function Model.togglePinFocus(state, cardId, keepMode)
-    local card = Model.getCard(state, cardId)
-    if not card or card.archived then
-        return false, "not_found"
-    end
-    if Model.isCardPinned(card, keepMode) then
-        card.pinnedForDay = nil
-        return true, "unpinned"
-    end
-    local pinned = Model.pinnedFocusCards(state, keepMode)
-    if #pinned >= Model.MAX_PINNED_FOCUS then
-        return false, "limit"
-    end
-    card.pinnedForDay = Model.todayKey()
-    return true, "pinned"
-end
-
 -- Archive & Restore DONE cards
 function Model.archiveDoneCards(state, maxAgeDays)
     local today = Model.todayKey()
@@ -1116,9 +989,6 @@ function Model.archiveDoneCards(state, maxAgeDays)
             end
             if shouldArchive then
                 card.archived = true
-                if card.pinnedForDay ~= today then
-                    card.pinnedForDay = nil
-                end
                 archivedCount += 1
             end
         end
@@ -1371,14 +1241,7 @@ function Model.activeDoingCount(state)
     return n
 end
 
-function Model.topPinnedTitle(state, keepMode)
-    local pinned = Model.pinnedFocusCards(state, keepMode)
-    for _, card in ipairs(pinned) do
-        if not Model.isCardDone(state, card) then
-            return card.title
-        end
-    end
-    -- Fallback to first card in any DOING column
+function Model.topDoingTitle(state)
     for _, col in ipairs(state.columns) do
         if col.role == "doing" then
             local cards = Model.cardsInColumn(state, col.id)
@@ -1390,8 +1253,7 @@ function Model.topPinnedTitle(state, keepMode)
     return nil
 end
 
--- Midnight rollover: resets habits, refreshes streaks, auto-archives old DONE cards,
--- and clears/keeps pinned focus cards according to config.
+-- Midnight rollover: resets habits, refreshes streaks, and auto-archives old DONE cards.
 function Model.checkMidnightRollover(state, opts)
     local today = Model.todayKey()
     if state.lastDate == today then
@@ -1400,7 +1262,6 @@ function Model.checkMidnightRollover(state, opts)
 
     opts = opts or {}
     local archiveMode = opts.autoArchive or "midnight"
-    local pinnedMode = opts.pinnedMidnight or "clear"
 
     for _, h in ipairs(state.habits) do
         h.completedToday = false
@@ -1411,14 +1272,6 @@ function Model.checkMidnightRollover(state, opts)
         Model.archiveDoneCards(state, 1)
     elseif archiveMode == "week" then
         Model.archiveDoneCards(state, 7)
-    end
-
-    for _, card in ipairs(state.cards) do
-        if card.pinnedForDay ~= nil and card.pinnedForDay ~= today then
-            if pinnedMode == "clear" or Model.isCardDone(state, card) or card.archived then
-                card.pinnedForDay = nil
-            end
-        end
     end
 
     state.lastDate = today

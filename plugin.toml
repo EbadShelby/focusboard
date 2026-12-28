@@ -7,7 +7,7 @@ license = "MIT"
 icon = "layout-kanban"
 dependencies = []
 tags = ["bar", "panel", "service", "productivity"]
-description = "Kanban board with customizable columns, recurring daily habits, pinned Today's Focus, and a GitHub-style consistency heatmap."
+description = "Minimal TODO/DOING/DONE Kanban board with recurring daily habits and a GitHub-style consistency heatmap."
 
 [[setting]]
 key = "wip_limit"
@@ -28,17 +28,6 @@ options = [
   { value = "midnight", label_key = "settings.auto_archive_done.midnight" },
   { value = "week", label_key = "settings.auto_archive_done.week" },
   { value = "manual", label_key = "settings.auto_archive_done.manual" },
-]
-
-[[setting]]
-key = "pinned_midnight"
-type = "select"
-label_key = "settings.pinned_midnight.label"
-description_key = "settings.pinned_midnight.description"
-default = "clear"
-options = [
-  { value = "clear", label_key = "settings.pinned_midnight.clear" },
-  { value = "keep", label_key = "settings.pinned_midnight.keep" },
 ]
 
 [[setting]]
@@ -64,7 +53,7 @@ entry = "widget.luau"
   default = "counts"
   options = [
     { value = "counts", label_key = "settings.bar_display.counts" },
-    { value = "pinned", label_key = "settings.bar_display.pinned" },
+    { value = "doing", label_key = "settings.bar_display.doing" },
     { value = "icon", label_key = "settings.bar_display.icon" },
   ]
 

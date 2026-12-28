@@ -1,6 +1,6 @@
 --!nonstrict
 -- FocusBoard Main Panel ([[panel]] id = "panel").
--- Two-Tab Hub: Board (Kanban) | Daily & Activity (Today's Focus, Habits, 20-week Heatmap).
+-- Two-Tab Hub: Board (TODO / DOING / DONE) | Daily & Activity (Habits + 30-week Heatmap).
 
 local Model = require("./lib/model.luau")
 local Storage = require("./lib/storage.luau")
@@ -61,7 +61,6 @@ local uiState = {
     -- Cached settings
     defaultWip = 3,
     autoArchive = "midnight",
-    pinnedMidnight = "clear",
     confirmDelete = true,
 }
 
@@ -78,9 +77,6 @@ local function readSettings()
     local arch = noctalia.getConfig("auto_archive_done")
     uiState.autoArchive = (arch == "midnight" or arch == "week" or arch == "manual") and arch or "midnight"
 
-    local pin = noctalia.getConfig("pinned_midnight")
-    uiState.pinnedMidnight = (pin == "clear" or pin == "keep") and pin or "clear"
-
     uiState.confirmDelete = noctalia.getConfig("confirm_delete") ~= false
     closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
 end
@@ -88,7 +84,6 @@ end
 local function rolloverOpts()
     return {
         autoArchive = uiState.autoArchive,
-        pinnedMidnight = uiState.pinnedMidnight,
     }
 end
 
@@ -108,7 +103,7 @@ local function persist()
     if not data then
         return
     end
-    Storage.save(data, uiState.pinnedMidnight)
+    Storage.save(data)
     lastLoadedRev = data.rev or lastLoadedRev
     notesDirty = false
 end
@@ -124,9 +119,9 @@ local function ensureDataLoaded(forceReload)
         data = Storage.load()
         local rolled = Model.checkMidnightRollover(data, rolloverOpts())
         if rolled then
-            Storage.save(data, uiState.pinnedMidnight)
+            Storage.save(data)
         else
-            Storage.publishSummary(data, uiState.pinnedMidnight)
+            Storage.publishSummary(data)
         end
         lastLoadedRev = data.rev or 1
     end
@@ -241,62 +236,7 @@ function actions.cancelEdit()
     render()
 end
 
--- Board & column actions
-function actions.addColumn(name)
-    local col = Model.addColumn(data, name, "normal")
-    if col then
-        uiState.editing = nil
-        uiState.inputRev += 1
-        persist()
-    end
-    render()
-end
-
-function actions.renameColumn(colId, name)
-    if Model.renameColumn(data, colId, name) then
-        uiState.editing = nil
-        persist()
-    else
-        uiState.editing = nil
-    end
-    render()
-end
-
-function actions.setColumnRole(colId, roleVal)
-    local ok = Model.setColumnRole(data, colId, roleVal)
-    if ok then
-        persist()
-    end
-    render()
-end
-
-function actions.setColumnWip(colId, wip)
-    if Model.setColumnWip(data, colId, wip) then
-        persist()
-    end
-    render()
-end
-
-function actions.moveColumn(colId, delta)
-    if Model.moveColumn(data, colId, delta) then
-        persist()
-    end
-    render()
-end
-
-function actions.deleteColumn(colId, deleteCards)
-    local snap = snapshotJson()
-    local col = Model.getColumn(data, colId)
-    local colName = col and col.name or "Column"
-    local ok = Model.deleteColumn(data, colId, deleteCards)
-    if ok then
-        uiState.editing = nil
-        persist()
-        showToast(string.format(tr("toast.deleted_column"), colName), snap)
-    end
-    render()
-end
-
+-- Board actions
 function actions.addCard(colId, title)
     local tagIds = uiState.filterTagId and { uiState.filterTagId } or nil
     local card = Model.addCard(data, colId, title, tagIds)
@@ -446,40 +386,6 @@ function actions.saveCardNotes(cardId, text)
     Model.setCardNotes(data, cardId, text)
     persist()
     uiState.detailMode = "preview"
-    render()
-end
-
--- Today's Focus pinning & completion
-function actions.togglePinFocus(cardId)
-    local ok, reason = Model.togglePinFocus(data, cardId, uiState.pinnedMidnight)
-    if ok then
-        persist()
-    elseif reason == "limit" then
-        showToast(tr("toast.focus_limit"), nil)
-    end
-    render()
-end
-
-function actions.toggleFocusCardDone(cardId)
-    local card = Model.getCard(data, cardId)
-    if not card then
-        return
-    end
-    local snap = snapshotJson()
-    if Model.isCardDone(data, card) then
-        local target = Model.findColumnByRole(data, "doing")
-            or Model.findColumnByRole(data, "normal")
-            or data.columns[1]
-        if target and Model.moveCard(data, card.id, target.id, nil) then
-            persist()
-        end
-    else
-        local doneCol = Model.findColumnByRole(data, "done")
-        if doneCol and Model.moveCard(data, card.id, doneCol.id, nil) then
-            persist()
-            showToast(string.format(tr("toast.completed_card"), card.title), snap)
-        end
-    end
     render()
 end
 
@@ -709,7 +615,7 @@ end
 
 function actions.importBackup()
     uiState.exportOverwritePath = nil
-    local ok, res = Storage.importBackup(uiState.backupPath, uiState.pinnedMidnight)
+    local ok, res = Storage.importBackup(uiState.backupPath)
     if ok then
         data = res
         lastLoadedRev = data.rev or lastLoadedRev
@@ -756,16 +662,12 @@ end
 local function headerBar()
     local doingCount = Model.activeDoingCount(data)
     local dailyDone, dailyTotal = Model.dailyProgress(data)
-    local pinned = Model.pinnedFocusCards(data, uiState.pinnedMidnight)
     local hm = Heatmap.build(data, 16, "all")
 
     local titleText = (type(data.motto) == "string" and data.motto ~= "") and data.motto or "FocusBoard"
     local statsParts = {
         tostring(doingCount) .. " " .. tr("header.doing"),
     }
-    if #pinned > 0 then
-        statsParts[#statsParts + 1] = string.format("★ %d/%d", #pinned, Model.MAX_PINNED_FOCUS)
-    end
     if dailyTotal > 0 then
         statsParts[#statsParts + 1] = string.format("✓ %d/%d %s", dailyDone, dailyTotal, tr("header.daily"))
     end

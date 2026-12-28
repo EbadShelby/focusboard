@@ -1,6 +1,6 @@
 --!nonstrict
--- Tab 1: Customizable Kanban Board with drag-and-drop, tags, subtasks, aging badges,
--- soft WIP nudges, Today's Focus pinning, and DONE-to-history archiving.
+-- Tab 1: Minimal 3-column Kanban Board (TODO / DOING / DONE) with drag-and-drop,
+-- theme-native tags, subtasks, aging badges, soft WIP nudge, and archive-to-history.
 
 local Model = require("../lib/model.luau")
 
@@ -10,37 +10,28 @@ Board.DRAG_TYPE = "focusboard-card"
 
 local PANEL_WIDTH = 980 -- keep synced with [[panel]] width in plugin.toml
 local PANEL_PADDING = 14
-local ADD_TILE_WIDTH = 36
+local COLUMN_COUNT = 3
 local COLUMN_GAP = 10
 local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
 local CARD_PADDING = 10
-local PIN_BTN_WIDTH = 28
 
 local function tr(key)
     return noctalia.tr(key)
 end
 
-local function isEditing(uiState, kind, id)
-    return uiState.editing ~= nil and uiState.editing.kind == kind and uiState.editing.id == id
+local function columnInnerWidth()
+    local usable = PANEL_WIDTH - 2 * PANEL_PADDING - COLUMN_GAP * (COLUMN_COUNT - 1)
+    return math.floor(usable / COLUMN_COUNT - 2 * COLUMN_PADDING)
 end
 
-local function columnInnerWidth(colCount)
-    local usable = PANEL_WIDTH - 2 * PANEL_PADDING - ADD_TILE_WIDTH - COLUMN_GAP * colCount
-    return math.max(150, math.floor(usable / math.max(colCount, 1) - 2 * COLUMN_PADDING))
-end
-
-local function cardTextWidth(colCount, hasPinBtn)
-    local extra = hasPinBtn and (PIN_BTN_WIDTH + 4) or 0
-    return math.max(90, columnInnerWidth(colCount) - SCROLLBAR_GUTTER - 2 * CARD_PADDING - extra)
+local function cardTextWidth()
+    return math.max(160, columnInnerWidth() - SCROLLBAR_GUTTER - 2 * CARD_PADDING)
 end
 
 local function effectiveWip(column, defaultWip)
     if column.role ~= "doing" then
         return 0
-    end
-    if (column.wipLimit or 0) > 0 then
-        return column.wipLimit
     end
     return defaultWip or 0
 end
@@ -113,7 +104,7 @@ local function cardMetaRow(column, card, nowSec)
         })
     end
 
-    -- Show time-in-column aging: >= 1h in doing columns, >= 24h in normal columns
+    -- Show time-in-column aging: >= 1h in DOING, >= 24h in TODO
     if column.role ~= "done" and type(card.enteredColumnAt) == "number" then
         local elapsed = math.max(0, nowSec - card.enteredColumnAt)
         local showAge = (column.role == "doing" and elapsed >= 3600) or (column.role == "normal" and elapsed >= 86400)
@@ -151,11 +142,9 @@ local function cardMetaRow(column, card, nowSec)
     return ui.row({ gap = 6, align = "center" }, items)
 end
 
-local function cardNode(data, column, card, uiState, actions, colCount, nowSec)
+local function cardNode(data, column, card, actions, nowSec)
     local isDone = column.role == "done"
-    local pinned = Model.isCardPinned(card, uiState.pinnedMidnight)
-    local showPinBtn = not isDone
-    local textW = cardTextWidth(colCount, showPinBtn)
+    local textW = cardTextWidth()
 
     local bodyNodes = {}
     local tagsRow = tagChipsRow(data, card)
@@ -173,7 +162,7 @@ local function cardNode(data, column, card, uiState, actions, colCount, nowSec)
     end
     titleRowNodes[#titleRowNodes + 1] = ui.label({
         text = card.title,
-        maxWidth = isDone and math.max(70, textW - 20) or textW,
+        maxWidth = isDone and math.max(80, textW - 20) or textW,
         maxLines = 2,
         fontSize = 13,
         color = isDone and "on_surface_variant" or "on_surface",
@@ -185,7 +174,14 @@ local function cardNode(data, column, card, uiState, actions, colCount, nowSec)
         bodyNodes[#bodyNodes + 1] = meta
     end
 
-    local rowChildren = {
+    return ui.row({
+        key = "card-" .. card.id,
+        fill = "surface_container/0.55",
+        border = "outline_variant/0.35",
+        borderWidth = 1,
+        radius = 10,
+        align = "stretch",
+    }, {
         ui.dragSource({
             key = "drag-" .. card.id,
             dragType = Board.DRAG_TYPE,
@@ -200,32 +196,7 @@ local function cardNode(data, column, card, uiState, actions, colCount, nowSec)
         }, {
             ui.column({ gap = 5, padding = CARD_PADDING }, bodyNodes),
         }),
-    }
-
-    if showPinBtn then
-        rowChildren[#rowChildren + 1] = ui.column({ padding = 4, justify = "start" }, {
-            ui.button({
-                key = "pin-" .. card.id .. (pinned and "-on" or ""),
-                glyph = pinned and "star-filled" or "star",
-                variant = "ghost",
-                controlSize = "sm",
-                opacity = pinned and 1 or 0.45,
-                tooltip = pinned and tr("board.unpin_focus") or tr("board.pin_focus"),
-                onClick = function()
-                    actions.togglePinFocus(card.id)
-                end,
-            }),
-        })
-    end
-
-    return ui.row({
-        key = "card-" .. card.id,
-        fill = pinned and "primary/0.12" or "surface_container/0.55",
-        border = pinned and "primary/0.5" or "outline_variant/0.35",
-        borderWidth = 1,
-        radius = 10,
-        align = "stretch",
-    }, rowChildren)
+    })
 end
 
 local function insertionZone(column, slot)
@@ -250,159 +221,10 @@ local function roleGlyph(role)
     return "circle", "on_surface_variant"
 end
 
-local function columnHeader(data, column, cards, uiState, actions, colCount)
+local function columnHeader(column, cards, uiState)
     local count = #cards
-    local innerW = columnInnerWidth(colCount)
     local wip = effectiveWip(column, uiState.defaultWip)
     local overWip = wip > 0 and count > wip
-
-    -- Delete confirmation header
-    if isEditing(uiState, "deleteColumn", column.id) then
-        return ui.column({ key = "head-del-" .. column.id, gap = 6 }, {
-            ui.label({
-                text = string.format(tr("board.delete_col_confirm"), column.name, count),
-                fontSize = 12,
-                fontWeight = "bold",
-                color = "error",
-                maxWidth = innerW,
-                maxLines = 2,
-            }),
-            ui.row({ gap = 6, align = "center" }, {
-                ui.button({
-                    glyph = "trash",
-                    text = tr("common.delete"),
-                    variant = "destructive",
-                    controlSize = "sm",
-                    onClick = function()
-                        actions.deleteColumn(column.id, true)
-                    end,
-                }),
-                ui.button({
-                    text = tr("common.cancel"),
-                    variant = "ghost",
-                    controlSize = "sm",
-                    onClick = actions.cancelEdit,
-                }),
-            }),
-        })
-    end
-
-    -- Column edit mode (rename, reorder, role, WIP, delete)
-    if isEditing(uiState, "column", column.id) then
-        local isLastDone = column.role == "done" and Model.countColumnsWithRole(data, "done") <= 1
-        local canDelete = #data.columns > 1 and not isLastDone and (count == 0 or not uiState.confirmDelete)
-
-        local function rolePill(roleVal, label)
-            local active = column.role == roleVal
-            local locked = isLastDone and roleVal ~= "done"
-            return ui.button({
-                key = "role-" .. column.id .. "-" .. roleVal .. (active and "-on" or ""),
-                text = label,
-                variant = active and "primary" or "ghost",
-                controlSize = "sm",
-                opacity = locked and 0.4 or 1,
-                tooltip = locked and tr("board.last_done_hint") or nil,
-                onClick = function()
-                    if not locked then
-                        actions.setColumnRole(column.id, roleVal)
-                    end
-                end,
-            })
-        end
-
-        local editRows = {
-            ui.input({
-                key = "edit-col-" .. column.id,
-                value = column.name,
-                focus = true,
-                onSubmit = function(text)
-                    actions.renameColumn(column.id, text)
-                end,
-            }),
-            ui.row({ gap = 2, align = "center" }, {
-                ui.button({
-                    glyph = "chevron-left",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    tooltip = tr("board.move_left"),
-                    onClick = function()
-                        actions.moveColumn(column.id, -1)
-                    end,
-                }),
-                ui.button({
-                    glyph = "chevron-right",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    tooltip = tr("board.move_right"),
-                    onClick = function()
-                        actions.moveColumn(column.id, 1)
-                    end,
-                }),
-                ui.spacer({ flexGrow = 1 }),
-                ui.button({
-                    key = "del-col-" .. column.id,
-                    glyph = "trash",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    opacity = (#data.columns > 1 and not isLastDone) and 1 or 0.35,
-                    tooltip = isLastDone and tr("board.last_done_hint") or tr("board.delete_column"),
-                    onClick = function()
-                        if #data.columns <= 1 or isLastDone then
-                            return
-                        end
-                        if count > 0 and uiState.confirmDelete then
-                            actions.beginEdit("deleteColumn", column.id)
-                        else
-                            actions.deleteColumn(column.id, canDelete or count == 0)
-                        end
-                    end,
-                }),
-                ui.button({
-                    glyph = "close",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    tooltip = tr("common.cancel"),
-                    onClick = actions.cancelEdit,
-                }),
-            }),
-            ui.row({ gap = 4, align = "center" }, {
-                rolePill("normal", tr("board.role_normal")),
-                rolePill("doing", tr("board.role_doing")),
-                rolePill("done", tr("board.role_done")),
-            }),
-        }
-
-        if column.role == "doing" then
-            local curWip = column.wipLimit or 0
-            local wipText = curWip > 0 and ("WIP: " .. tostring(curWip))
-                or ("WIP: " .. (uiState.defaultWip > 0 and tostring(uiState.defaultWip) .. " (default)" or "Off"))
-            editRows[#editRows + 1] = ui.row({ gap = 4, align = "center" }, {
-                ui.label({ text = wipText, fontSize = 11, color = "on_surface_variant", flexGrow = 1 }),
-                ui.button({
-                    glyph = "minus",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    onClick = function()
-                        local base = curWip > 0 and curWip or (uiState.defaultWip or 3)
-                        actions.setColumnWip(column.id, math.max(0, base - 1))
-                    end,
-                }),
-                ui.button({
-                    glyph = "plus",
-                    variant = "ghost",
-                    controlSize = "sm",
-                    onClick = function()
-                        local base = curWip > 0 and curWip or (uiState.defaultWip or 0)
-                        actions.setColumnWip(column.id, math.min(20, base + 1))
-                    end,
-                }),
-            })
-        end
-
-        return ui.column({ key = "head-edit-" .. column.id, gap = 6 }, editRows)
-    end
-
-    -- Standard column header
     local glyphName, glyphColor = roleGlyph(column.role)
     if overWip then
         glyphColor = "error"
@@ -410,15 +232,13 @@ local function columnHeader(data, column, cards, uiState, actions, colCount)
     local countBadgeText = (wip > 0) and string.format("%d/%d", count, wip) or tostring(count)
     local countColor = overWip and "error" or "on_surface_variant"
 
-    local headerNodes = {
+    return ui.row({ key = "head-" .. column.id, align = "center", gap = 6, paddingH = 2 }, {
         ui.glyph({ name = glyphName, size = 14, color = glyphColor }),
         ui.label({
             text = column.name,
             fontSize = 13,
             fontWeight = "bold",
             color = "on_surface",
-            maxWidth = math.max(60, innerW - 92),
-            maxLines = 1,
             flexGrow = 1,
         }),
         ui.column({
@@ -435,26 +255,15 @@ local function columnHeader(data, column, cards, uiState, actions, colCount)
                 color = countColor,
             }),
         }),
-        ui.button({
-            glyph = "pencil",
-            variant = "ghost",
-            controlSize = "sm",
-            tooltip = tr("board.edit_column"),
-            onClick = function()
-                actions.beginEdit("column", column.id)
-            end,
-        }),
-    }
-
-    return ui.row({ key = "head-" .. column.id, align = "center", gap = 5 }, headerNodes)
+    })
 end
 
-local function columnNode(data, column, uiState, actions, colCount, nowSec)
+local function columnNode(data, column, uiState, actions, nowSec)
     local cards = Model.cardsInColumn(data, column.id, uiState.searchQuery, uiState.filterTagId)
     local cardNodes = {}
     for i, card in ipairs(cards) do
         cardNodes[#cardNodes + 1] = insertionZone(column, i)
-        cardNodes[#cardNodes + 1] = cardNode(data, column, card, uiState, actions, colCount, nowSec)
+        cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec)
     end
     cardNodes[#cardNodes + 1] = insertionZone(column, #cards + 1)
 
@@ -468,7 +277,7 @@ local function columnNode(data, column, uiState, actions, colCount, nowSec)
                 fontSize = 12,
                 color = "on_surface_variant",
                 opacity = 0.65,
-                maxWidth = columnInnerWidth(colCount) - 16,
+                maxWidth = columnInnerWidth() - 16,
                 textAlign = "center",
             }),
         })
@@ -490,7 +299,6 @@ local function columnNode(data, column, uiState, actions, colCount, nowSec)
         end
     end
 
-    -- Inline quick-add card input at bottom of column
     footerNodes[#footerNodes + 1] = ui.input({
         key = "quick-add-" .. column.id .. "-" .. tostring(uiState.inputRev),
         placeholder = tr("board.add_card_placeholder"),
@@ -498,16 +306,6 @@ local function columnNode(data, column, uiState, actions, colCount, nowSec)
             actions.addCard(column.id, text)
         end,
     })
-
-    local children = {
-        columnHeader(data, column, cards, uiState, actions, colCount),
-        ui.scroll({
-            flexGrow = 1,
-            gap = 4,
-            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId) or nil,
-        }, cardNodes),
-        ui.column({ gap = 6 }, footerNodes),
-    }
 
     return ui.dropZone({
         key = "col-" .. column.id,
@@ -521,48 +319,14 @@ local function columnNode(data, column, uiState, actions, colCount, nowSec)
         border = "outline_variant/0.25",
         borderWidth = 1,
         flexGrow = 1,
-    }, children)
-end
-
-local function addColumnTile(uiState, actions)
-    if isEditing(uiState, "newColumn", "new") then
-        return ui.column({
-            key = "new-col-box",
-            width = 180,
-            gap = 6,
-            padding = 8,
-            radius = 12,
-            fill = "surface_container/0.25",
-            border = "outline_variant/0.35",
-            borderWidth = 1,
-        }, {
-            ui.label({ text = tr("board.new_column"), fontSize = 12, fontWeight = "bold", color = "on_surface_variant" }),
-            ui.input({
-                key = "new-col-input-" .. tostring(uiState.inputRev),
-                placeholder = tr("board.column_placeholder"),
-                focus = true,
-                onSubmit = actions.addColumn,
-            }),
-            ui.row({ gap = 4 }, {
-                ui.button({
-                    text = tr("common.cancel"),
-                    variant = "ghost",
-                    controlSize = "sm",
-                    onClick = actions.cancelEdit,
-                }),
-            }),
-        })
-    end
-
-    return ui.column({ key = "add-col-tile", width = ADD_TILE_WIDTH, align = "center" }, {
-        ui.button({
-            glyph = "plus",
-            variant = "ghost",
-            tooltip = tr("board.add_column"),
-            onClick = function()
-                actions.beginEdit("newColumn", "new")
-            end,
-        }),
+    }, {
+        columnHeader(column, cards, uiState),
+        ui.scroll({
+            flexGrow = 1,
+            gap = 4,
+            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId) or nil,
+        }, cardNodes),
+        ui.column({ gap = 6 }, footerNodes),
     })
 end
 
@@ -626,19 +390,21 @@ end
 
 function Board.render(data, uiState, actions)
     local nowSec = Model.nowSec()
-    local colCount = #data.columns
     local colNodes = {}
     for _, col in ipairs(data.columns) do
-        colNodes[#colNodes + 1] = columnNode(data, col, uiState, actions, colCount, nowSec)
+        colNodes[#colNodes + 1] = columnNode(data, col, uiState, actions, nowSec)
     end
-    colNodes[#colNodes + 1] = addColumnTile(uiState, actions)
 
     local rows = {}
     local fbar = filterBar(data, uiState, actions)
     if fbar then
         rows[#rows + 1] = fbar
     end
-    rows[#rows + 1] = ui.row({ gap = COLUMN_GAP, align = "stretch", flexGrow = 1 }, colNodes)
+    rows[#rows + 1] = ui.row({
+        gap = COLUMN_GAP,
+        align = "stretch",
+        flexGrow = 1,
+    }, colNodes)
 
     return ui.column({ key = "board-tab-root", flexGrow = 1, gap = 8 }, rows)
 end

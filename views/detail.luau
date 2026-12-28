@@ -1,5 +1,5 @@
 --!nonstrict
--- Full card detail view: title, column move, Today's Focus pin, tags, subtask checklist, and Markdown notes.
+-- Full card detail view: title, column move, tags, subtask checklist, and Markdown notes.
 
 local Model = require("../lib/model.luau")
 
@@ -346,9 +346,6 @@ function Detail.render(data, card, uiState, actions)
         end
     end
 
-    local isDone = Model.isCardDone(data, card)
-    local pinned = Model.isCardPinned(card, uiState.pinnedMidnight)
-
     local headerNodes = {
         ui.button({
             glyph = "chevron-left",
@@ -359,19 +356,6 @@ function Detail.render(data, card, uiState, actions)
         }),
         titleSection(card, uiState, actions),
     }
-
-    if not isDone then
-        headerNodes[#headerNodes + 1] = ui.button({
-            key = "detail-pin-" .. (pinned and "on" or "off"),
-            glyph = pinned and "star-filled" or "star",
-            text = pinned and tr("detail.focused") or tr("detail.focus"),
-            variant = pinned and "primary" or "outline",
-            controlSize = "sm",
-            onClick = function()
-                actions.togglePinFocus(card.id)
-            end,
-        })
-    end
 
     headerNodes[#headerNodes + 1] = ui.select({
         key = "detail-col-select-" .. card.id .. "-" .. tostring(selectedIdx),

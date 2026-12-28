@@ -1,5 +1,5 @@
 --!nonstrict
--- Smart FocusBoard bar widget: shows live doing/daily counts, #1 pinned focus task, or minimal icon.
+-- Smart FocusBoard bar widget: shows live doing/daily counts, top active DOING task, or minimal icon.
 -- Left-click opens Board; right-click jumps directly to Daily & Heatmap.
 
 local Storage = require("./lib/storage.luau")
@@ -19,9 +19,8 @@ end
 
 local function refreshFromSummary(summary)
     if type(summary) ~= "table" then
-        local keepMode = noctalia.getConfig("pinned_midnight") or "clear"
         local st = Storage.load()
-        Storage.publishSummary(st, keepMode)
+        Storage.publishSummary(st)
         summary = noctalia.state.get("summary")
     end
     if type(summary) ~= "table" then
@@ -40,7 +39,7 @@ local function refreshFromSummary(summary)
         ui.glyph({ name = "layout-kanban", size = 15, color = accentColor }),
     }
 
-    if mode == "pinned" and not isVertical then
+    if mode == "doing" and not isVertical then
         if type(summary.topTitle) == "string" and summary.topTitle ~= "" then
             children[#children + 1] = ui.label({
                 text = truncate(summary.topTitle, 24),
@@ -108,7 +107,7 @@ local function refreshFromSummary(summary)
 
     local rows = {}
     if type(summary.topTitle) == "string" and summary.topTitle ~= "" then
-        rows[#rows + 1] = { key = "Focus", value = truncate(summary.topTitle, 36) }
+        rows[#rows + 1] = { key = "Active", value = truncate(summary.topTitle, 36) }
     end
     rows[#rows + 1] = { key = "Doing", value = tostring(doing) .. (doing == 1 and " card" or " cards") }
     if dTotal > 0 then

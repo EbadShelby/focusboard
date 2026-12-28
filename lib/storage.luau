@@ -56,16 +56,9 @@ function Storage.load()
     return state
 end
 
-function Storage.publishSummary(state, keepMode)
+function Storage.publishSummary(state)
     local dailyDone, dailyTotal = Model.dailyProgress(state)
     local doingCount = Model.activeDoingCount(state)
-    local pinned = Model.pinnedFocusCards(state, keepMode)
-    local pinnedDone = 0
-    for _, c in ipairs(pinned) do
-        if Model.isCardDone(state, c) then
-            pinnedDone += 1
-        end
-    end
     local hm = Heatmap.build(state, 16, "all")
     local todayBucket = state.activity and state.activity[Model.todayKey()]
     local todayCount = (todayBucket and todayBucket.entries) and #todayBucket.entries or 0
@@ -75,30 +68,28 @@ function Storage.publishSummary(state, keepMode)
         doingCount = doingCount,
         dailyDone = dailyDone,
         dailyTotal = dailyTotal,
-        pinnedTotal = #pinned,
-        pinnedDone = pinnedDone,
-        topTitle = Model.topPinnedTitle(state, keepMode),
+        topTitle = Model.topDoingTitle(state),
         streak = hm.currentStreak or 0,
         todayCount = todayCount,
     })
     noctalia.state.set("rev", state.rev or 1)
 end
 
-function Storage.save(state, keepMode)
+function Storage.save(state)
     state.rev = (state.rev or 0) + 1
     local path = statePath()
     local encoded = noctalia.json.encode(state, true)
     if path and encoded then
         atomicWrite(path, encoded)
     end
-    Storage.publishSummary(state, keepMode)
+    Storage.publishSummary(state)
     return state
 end
 
-function Storage.mutate(fn, keepMode)
+function Storage.mutate(fn)
     local state = Storage.load()
     local result = fn(state)
-    Storage.save(state, keepMode)
+    Storage.save(state)
     return state, result
 end
 
@@ -133,7 +124,7 @@ function Storage.exportBackup(state, rawPath)
     return true, path
 end
 
-function Storage.importBackup(rawPath, keepMode)
+function Storage.importBackup(rawPath)
     local path = Storage.resolvePath(rawPath)
     if not noctalia.fileExists(path) then
         return false, "File not found: " .. path
@@ -171,7 +162,7 @@ function Storage.importBackup(rawPath, keepMode)
     end
 
     local validated = Model.ensureSchema(candidate)
-    Storage.save(validated, keepMode)
+    Storage.save(validated)
     return true, validated
 end
 

@@ -11,13 +11,8 @@ local function rolloverOpts()
     if archiveMode ~= "midnight" and archiveMode ~= "week" and archiveMode ~= "manual" then
         archiveMode = "midnight"
     end
-    local pinnedMode = noctalia.getConfig("pinned_midnight")
-    if pinnedMode ~= "clear" and pinnedMode ~= "keep" then
-        pinnedMode = "clear"
-    end
     return {
         autoArchive = archiveMode,
-        pinnedMidnight = pinnedMode,
     }
 end
 
@@ -26,9 +21,9 @@ local function syncAndCheckRollover()
     local state = Storage.load()
     local rolled = Model.checkMidnightRollover(state, opts)
     if rolled then
-        Storage.save(state, opts.pinnedMidnight)
+        Storage.save(state)
     else
-        Storage.publishSummary(state, opts.pinnedMidnight)
+        Storage.publishSummary(state)
     end
 end
 
@@ -81,7 +76,7 @@ function onIpc(event, payload)
                 addedTitle = card.title
                 colName = col and col.name or "Board"
             end
-        end, opts.pinnedMidnight)
+        end)
         if addedTitle and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Added \"%s\" to %s", addedTitle, colName or "Board"))
         end
@@ -106,7 +101,7 @@ function onIpc(event, payload)
                     end
                 end
             end
-        end, opts.pinnedMidnight)
+        end)
         if doneTitle and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Completed \"%s\"", doneTitle))
         end
@@ -120,7 +115,7 @@ function onIpc(event, payload)
                 toggledTitle = h.title
                 toggledState = h.completedToday
             end
-        end, opts.pinnedMidnight)
+        end)
         if toggledTitle and noctalia.notify then
             local status = toggledState and "Checked" or "Unchecked"
             noctalia.notify("FocusBoard", string.format("%s \"%s\"", status, toggledTitle))
@@ -129,7 +124,7 @@ function onIpc(event, payload)
         local count = 0
         Storage.mutate(function(state)
             count = Model.archiveDoneCards(state, 0)
-        end, opts.pinnedMidnight)
+        end)
         if count > 0 and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Archived %d completed card%s", count, count == 1 and "" or "s"))
         end
@@ -137,7 +132,7 @@ function onIpc(event, payload)
         Storage.mutate(function(state)
             state.lastDate = "1970-01-01"
             Model.checkMidnightRollover(state, opts)
-        end, opts.pinnedMidnight)
+        end)
     end
 end
 
