@@ -54,15 +54,15 @@ function Storage.load()
     end
     local state, migrated = Model.ensureSchema(parsed)
     if migrated and raw and raw ~= "" and path then
-        atomicWrite(path, noctalia.json.encode(state, true))
+        atomicWrite(path, noctalia.json.encode(state))
     end
     return state
 end
 
-function Storage.publishSummary(state)
+function Storage.publishSummary(state, publishRev)
     local dailyDone, dailyTotal = Model.dailyProgress(state)
     local doingCount = Model.activeDoingCount(state)
-    local hm = Heatmap.build(state, 16)
+    local streak = Heatmap.currentStreak(state)
     local todayBucket = state.activity and state.activity[Model.todayKey()]
     local todayCount = (todayBucket and todayBucket.entries) and #todayBucket.entries or 0
     local nextDue = Model.nextDueCard(state)
@@ -75,17 +75,19 @@ function Storage.publishSummary(state)
         topTitle = Model.topDoingTitle(state),
         nextDueTitle = nextDue and nextDue.title or nil,
         nextDueAt = nextDue and nextDue.dueAt or nil,
-        streak = hm.currentStreak or 0,
+        streak = streak,
         todayCount = todayCount,
         showBarCount = state.showBarCount ~= false,
     })
-    noctalia.state.set("rev", state.rev or 1)
+    if publishRev ~= false then
+        noctalia.state.set("rev", state.rev or 1)
+    end
 end
 
 function Storage.save(state)
     state.rev = (state.rev or 0) + 1
     local path = statePath()
-    local encoded = noctalia.json.encode(state, true)
+    local encoded = noctalia.json.encode(state)
     if path and encoded then
         atomicWrite(path, encoded)
     end
@@ -168,7 +170,7 @@ function Storage.importBackup(rawPath)
         end
     end
 
-    local validated = Model.ensureSchema(candidate)
+    local validated = Model.ensureSchema(candidate, true)
     Storage.save(validated)
     return true, validated
 end

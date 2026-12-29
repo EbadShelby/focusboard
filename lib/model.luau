@@ -77,7 +77,14 @@ function Model.trim(s)
     if type(s) ~= "string" then
         return ""
     end
-    return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
+    local len = #s
+    if len == 0 then
+        return ""
+    end
+    if string.byte(s, 1) > 32 and string.byte(s, len) > 32 then
+        return s
+    end
+    return string.match(s, "^%s*(.-)%s*$") or ""
 end
 
 -- Convert a local wall-clock table { year, month, day, hour, min, sec } into Unix epoch seconds.
@@ -337,12 +344,63 @@ local function normalizeRole(role)
     return "normal"
 end
 
-function Model.ensureSchema(raw)
+local subProgressCache = {}
+
+function Model.ensureSchema(raw, strict)
+    subProgressCache = {}
     if type(raw) ~= "table" then
         return Model.newState(), true
     end
     local migrated = false
     local st = raw
+
+    -- Fast path for already-current state loaded from disk (avoids iterating thousands of subtasks on every load/tick)
+    if not strict
+        and st.schemaVersion == Model.SCHEMA_VERSION
+        and type(st.lastDate) == "string"
+        and type(st.boards) == "table" and #st.boards > 0
+        and type(st.columns) == "table" and #st.columns == 3
+        and type(st.columns[1]) == "table" and st.columns[1].id == "col_todo"
+        and type(st.columns[2]) == "table" and st.columns[2].id == "col_doing"
+        and type(st.columns[3]) == "table" and st.columns[3].id == "col_done"
+        and type(st.cards) == "table"
+        and type(st.habits) == "table"
+        and type(st.activity) == "table"
+        and type(st.tags) == "table"
+    then
+        if type(st.rev) ~= "number" then
+            st.rev = 1
+            migrated = true
+        end
+        if type(st.motto) ~= "string" then
+            st.motto = ""
+            migrated = true
+        end
+        if type(st.showSubtasksOnBoard) ~= "boolean" then
+            st.showSubtasksOnBoard = true
+            migrated = true
+        end
+        if type(st.showBarCount) ~= "boolean" then
+            st.showBarCount = true
+            migrated = true
+        end
+        if type(st.completionSound) ~= "boolean" then
+            st.completionSound = true
+            migrated = true
+        end
+        local activeOk = false
+        for _, b in ipairs(st.boards) do
+            if type(b) == "table" and b.id == st.activeBoardId then
+                activeOk = true
+                break
+            end
+        end
+        if not activeOk then
+            st.activeBoardId = st.boards[1].id
+            migrated = true
+        end
+        return st, migrated
+    end
 
     if st.schemaVersion ~= Model.SCHEMA_VERSION then
         st.schemaVersion = Model.SCHEMA_VERSION
@@ -862,14 +920,25 @@ local function renumberColumn(state, columnId, boardId)
 end
 
 function Model.subtaskProgress(card)
-    local subs = card and card.subtasks or {}
+    local subs = card and card.subtasks
+    if type(subs) ~= "table" then
+        return 0, 0
+    end
     local total = #subs
+    if total == 0 then
+        return 0, 0
+    end
+    local cached = subProgressCache[subs]
+    if cached ~= nil then
+        return cached, total
+    end
     local done = 0
-    for _, sub in ipairs(subs) do
-        if sub.done then
+    for i = 1, total do
+        if subs[i].done then
             done += 1
         end
     end
+    subProgressCache[subs] = done
     return done, total
 end
 
@@ -1180,6 +1249,7 @@ function Model.addSubtask(state, cardId, title)
         doneDay = nil,
     }
     card.subtasks[#card.subtasks + 1] = sub
+    subProgressCache[card.subtasks] = nil
     return sub
 end
 
@@ -1224,6 +1294,7 @@ function Model.setSubtaskDone(state, cardId, subtaskId, done)
             end
             local sourceKey = "sub:" .. card.id .. ":" .. sub.id
             sub.done = nextDone
+            subProgressCache[card.subtasks] = nil
             if nextDone then
                 sub.doneDay = today
                 Model.recordActivity(state, today, {
@@ -1255,6 +1326,7 @@ function Model.deleteSubtask(state, cardId, subtaskId)
                 Model.removeActivity(state, sub.doneDay, "sub:" .. card.id .. ":" .. sub.id)
             end
             table.remove(card.subtasks, i)
+            subProgressCache[card.subtasks] = nil
             return true
         end
     end

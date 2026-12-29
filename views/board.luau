@@ -12,6 +12,8 @@ local PANEL_WIDTH = 980 -- keep synced with [[panel]] width in plugin.toml
 local PANEL_PADDING = 14
 local COLUMN_COUNT = 3
 local DONE_VISIBLE_LIMIT = 5
+local MAX_INLINE_SUBTASKS = 6
+local INLINE_TODO_CARD_CAP = 20
 local COLUMN_GAP = 10
 local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
@@ -158,8 +160,30 @@ local function inlineSubtasksList(card, actions, textW)
     if #subs == 0 then
         return nil
     end
+
+    -- For large checklists (> MAX_INLINE_SUBTASKS), show the next unchecked subtasks first
+    -- so users can work through long lists smoothly without crowding the board.
+    local visible = {}
+    if #subs <= MAX_INLINE_SUBTASKS then
+        visible = subs
+    else
+        for _, sub in ipairs(subs) do
+            if not sub.done then
+                visible[#visible + 1] = sub
+                if #visible >= MAX_INLINE_SUBTASKS then
+                    break
+                end
+            end
+        end
+        if #visible == 0 then
+            for i = math.max(1, #subs - MAX_INLINE_SUBTASKS + 1), #subs do
+                visible[#visible + 1] = subs[i]
+            end
+        end
+    end
+
     local rows = {}
-    for _, sub in ipairs(subs) do
+    for _, sub in ipairs(visible) do
         rows[#rows + 1] = ui.row({
             key = "bsub-" .. card.id .. "-" .. sub.id .. (sub.done and "-on" or ""),
             gap = 4,
@@ -186,6 +210,19 @@ local function inlineSubtasksList(card, actions, textW)
             }),
         })
     end
+
+    local hidden = #subs - #visible
+    if hidden > 0 then
+        rows[#rows + 1] = ui.row({ paddingH = 6 }, {
+            ui.label({
+                text = string.format("+%d more in task detail", hidden),
+                fontSize = 11,
+                color = "on_surface_variant",
+                opacity = 0.65,
+            }),
+        })
+    end
+
     return ui.column({
         gap = 2,
         paddingH = CARD_PADDING,
@@ -193,7 +230,7 @@ local function inlineSubtasksList(card, actions, textW)
     }, rows)
 end
 
-local function cardNode(data, column, card, actions, nowSec)
+local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
     local isDone = column.role == "done"
     local textW = cardTextWidth()
 
@@ -244,7 +281,7 @@ local function cardNode(data, column, card, actions, nowSec)
     })
 
     local cardChildren = { dragPart }
-    if data.showSubtasksOnBoard ~= false and not isDone then
+    if allowInlineSubs and data.showSubtasksOnBoard ~= false and not isDone then
         local subList = inlineSubtasksList(card, actions, textW)
         if subList then
             cardChildren[#cardChildren + 1] = ui.separator()
@@ -348,11 +385,14 @@ local function columnNode(data, column, uiState, actions, nowSec)
         collapsedCount = #cards - DONE_VISIBLE_LIMIT
     end
 
+    -- Keep large TODO backlogs (> 20 cards) compact so scrolling stays fast; DOING always expands.
+    local allowInlineSubs = (column.role == "doing") or (#cards <= INLINE_TODO_CARD_CAP)
+
     local cardNodes = {}
     for i = 1, visibleLimit do
         local card = cards[i]
         cardNodes[#cardNodes + 1] = insertionZone(column, i)
-        cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec)
+        cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec, allowInlineSubs)
     end
     cardNodes[#cardNodes + 1] = insertionZone(column, visibleLimit + 1)
 
