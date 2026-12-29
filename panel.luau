@@ -346,6 +346,9 @@ function actions.openCard(cardId)
     flushNotes()
     local card = Model.getCard(data, cardId)
     if card then
+        if card.subtasksExternal then
+            Storage.ensureCardSubtasks(card)
+        end
         uiState.openCardId = cardId
         uiState.manageOpen = false
         uiState.editing = nil

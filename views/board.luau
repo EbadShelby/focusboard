@@ -3,6 +3,7 @@
 -- theme-native tags, subtasks, aging badges, soft WIP nudge, and archive-to-history.
 
 local Model = require("../lib/model.luau")
+local Storage = require("../lib/storage.luau")
 
 local Board = {}
 
@@ -282,6 +283,9 @@ local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
 
     local cardChildren = { dragPart }
     if allowInlineSubs and data.showSubtasksOnBoard ~= false and not isDone then
+        if card.subtasksExternal then
+            Storage.ensureCardSubtasks(card)
+        end
         local subList = inlineSubtasksList(card, actions, textW)
         if subList then
             cardChildren[#cardChildren + 1] = ui.separator()

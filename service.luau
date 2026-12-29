@@ -54,6 +54,15 @@ end
 noctalia.setUpdateInterval(30000)
 
 function update()
+    -- Fast path: skip disk load & JSON decode unless midnight crossed, a countdown expired,
+    -- or summary has not been initialized yet.
+    local summary = noctalia.state.get("summary")
+    if type(summary) == "table" and summary.lastDate == Model.todayKey() then
+        local nextDue = summary.nextDueAt
+        if nextDue == nil or nextDue > Model.nowSec() then
+            return
+        end
+    end
     syncAndCheckRollover(false)
 end
 

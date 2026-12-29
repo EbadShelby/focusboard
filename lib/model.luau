@@ -596,6 +596,9 @@ function Model.ensureSchema(raw, strict)
                     notes = type(card.notes) == "string" and card.notes or "",
                     tagIds = tagIds,
                     subtasks = subs,
+                    subtasksExternal = card.subtasksExternal == true or nil,
+                    subDone = tonumber(card.subDone) or nil,
+                    subTotal = tonumber(card.subTotal) or nil,
                     createdAt = tonumber(card.createdAt) or now,
                     enteredColumnAt = tonumber(card.enteredColumnAt) or now,
                     dueAt = tonumber(card.dueAt) or nil,
@@ -920,26 +923,32 @@ local function renumberColumn(state, columnId, boardId)
 end
 
 function Model.subtaskProgress(card)
-    local subs = card and card.subtasks
-    if type(subs) ~= "table" then
+    if type(card) ~= "table" then
         return 0, 0
     end
-    local total = #subs
-    if total == 0 then
-        return 0, 0
-    end
-    local cached = subProgressCache[subs]
-    if cached ~= nil then
-        return cached, total
-    end
-    local done = 0
-    for i = 1, total do
-        if subs[i].done then
-            done += 1
+    local subs = card.subtasks
+    if type(subs) == "table" and (#subs > 0 or not card.subtasksExternal) then
+        local total = #subs
+        if total == 0 then
+            return 0, 0
         end
+        local cached = subProgressCache[subs]
+        if cached ~= nil then
+            return cached, total
+        end
+        local done = 0
+        for i = 1, total do
+            if subs[i].done then
+                done += 1
+            end
+        end
+        subProgressCache[subs] = done
+        return done, total
     end
-    subProgressCache[subs] = done
-    return done, total
+    if card.subtasksExternal then
+        return tonumber(card.subDone) or 0, tonumber(card.subTotal) or 0
+    end
+    return 0, 0
 end
 
 function Model.isCardDone(state, card)
@@ -1250,6 +1259,10 @@ function Model.addSubtask(state, cardId, title)
     }
     card.subtasks[#card.subtasks + 1] = sub
     subProgressCache[card.subtasks] = nil
+    card._subtasksDirty = true
+    local d, t = Model.subtaskProgress(card)
+    card.subDone = d
+    card.subTotal = t
     return sub
 end
 
@@ -1262,6 +1275,7 @@ function Model.renameSubtask(state, cardId, subtaskId, title)
     for _, sub in ipairs(card.subtasks or {}) do
         if sub.id == subtaskId then
             sub.title = clean
+            card._subtasksDirty = true
             if sub.done and sub.doneDay then
                 local bucket = state.activity[sub.doneDay]
                 local key = "sub:" .. card.id .. ":" .. sub.id
@@ -1295,6 +1309,10 @@ function Model.setSubtaskDone(state, cardId, subtaskId, done)
             local sourceKey = "sub:" .. card.id .. ":" .. sub.id
             sub.done = nextDone
             subProgressCache[card.subtasks] = nil
+            card._subtasksDirty = true
+            local d, t = Model.subtaskProgress(card)
+            card.subDone = d
+            card.subTotal = t
             if nextDone then
                 sub.doneDay = today
                 Model.recordActivity(state, today, {
@@ -1327,6 +1345,10 @@ function Model.deleteSubtask(state, cardId, subtaskId)
             end
             table.remove(card.subtasks, i)
             subProgressCache[card.subtasks] = nil
+            card._subtasksDirty = true
+            local d, t = Model.subtaskProgress(card)
+            card.subDone = d
+            card.subTotal = t
             return true
         end
     end
