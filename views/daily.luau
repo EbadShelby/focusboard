@@ -14,6 +14,13 @@ local HEATMAP_WEEKS = 30
 local CELL_SIZE = 12
 local CELL_GAP = 2
 local AXIS_WIDTH = 24
+local STREAK_AMBER = "#F6AD55"
+local STREAK_AMBER_FILL = "#F6AD5518"
+local STREAK_AMBER_BADGE = "#F6AD5526"
+local STREAK_AMBER_BORDER = "#F6AD5555"
+local DONE_GREEN = "#57D18C"
+local DONE_GREEN_FILL = "#57D18C1C"
+local DONE_GREEN_BORDER = "#57D18C4A"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -129,23 +136,66 @@ local function habitDropSlot(keySuffix, value)
     })
 end
 
-local function habitRow(habit, isOffDay, uiState, actions)
+local function isHabitExpanded(data, habit, isOffDay, uiState)
+    local overrides = uiState.habitExpandOverrides
+    if type(overrides) == "table" and overrides[habit.id] ~= nil then
+        return overrides[habit.id] == true
+    end
+    local steps = habit.steps
+    return (data.showHabitItems ~= false)
+        and (not isOffDay)
+        and (not habit.completedToday)
+        and type(steps) == "table"
+        and #steps > 0
+end
+
+local function habitRow(data, habit, isOffDay, uiState, actions)
     local armedDelete = uiState.pendingDeleteKey == ("habit:" .. habit.id)
     local sched = Model.daysScheduleLabel(habit.days)
     local showSched = sched ~= "Every day"
+    local stepDone, stepTotal = Model.habitStepProgress(habit)
+    local expanded = isHabitExpanded(data, habit, isOffDay, uiState)
+    local done = habit.completedToday == true
 
-    local labelNodes = {
+    local titleMeta = {}
+    if showSched then
+        titleMeta[#titleMeta + 1] = sched
+    end
+
+    local titleRowNodes = {
         ui.label({
             text = habit.title,
             fontSize = 13,
-            color = (habit.completedToday or isOffDay) and "on_surface_variant" or "on_surface",
-            maxWidth = 170,
+            color = (done or isOffDay) and "on_surface_variant" or "on_surface",
+            maxWidth = stepTotal > 0 and 132 or 168,
             maxLines = 1,
         }),
     }
-    if showSched then
+    if stepTotal > 0 then
+        local allStepsDone = stepDone == stepTotal
+        titleRowNodes[#titleRowNodes + 1] = ui.row({
+            gap = 2,
+            align = "center",
+            fill = allStepsDone and DONE_GREEN_FILL or "surface_container_high/0.7",
+            radius = 5,
+            paddingH = 5,
+            paddingV = 1,
+        }, {
+            ui.label({
+                text = string.format("%d/%d", stepDone, stepTotal),
+                fontSize = 10,
+                fontWeight = "bold",
+                color = allStepsDone and DONE_GREEN or "on_surface_variant",
+            }),
+        })
+    end
+
+    local labelNodes = {
+        ui.row({ gap = 5, align = "center" }, titleRowNodes),
+    }
+    if #titleMeta > 0 then
         labelNodes[#labelNodes + 1] = ui.label({
-            text = sched,
+            text = table.concat(titleMeta, " · "),
             fontSize = 10,
             color = "on_surface_variant",
             opacity = 0.7,
@@ -153,26 +203,41 @@ local function habitRow(habit, isOffDay, uiState, actions)
     end
 
     local items = {
-        ui.button({
-            key = "hab-chk-" .. habit.id .. (habit.completedToday and "-on" or ""),
-            glyph = habit.completedToday and "square-check" or "square",
-            variant = "ghost",
-            controlSize = "sm",
+        ui.column({
+            key = "hab-chk-" .. habit.id .. (done and "-on" or ""),
+            width = 24,
+            height = 24,
+            radius = 6,
+            align = "center",
+            justify = "center",
             opacity = isOffDay and 0.45 or 1,
             onClick = function()
                 actions.toggleHabit(habit.id)
             end,
+        }, {
+            ui.glyph({
+                name = done and "square-check" or "square",
+                size = 16,
+                color = done and DONE_GREEN or "on_surface_variant",
+            }),
         }),
         ui.dragSource({
             key = "hdrag-" .. habit.id,
             dragType = Daily.HABIT_DRAG_TYPE,
             payload = habit.id,
-            previewAncestor = 1,
+            previewAncestor = 2,
             liftFromLayout = true,
             grabCursor = false,
             flexGrow = 1,
+            onClick = function()
+                actions.toggleHabitExpand(habit.id)
+            end,
         }, {
-            ui.column({ gap = 1, paddingV = 2 }, labelNodes),
+            ui.column({
+                gap = 1,
+                paddingV = 2,
+                tooltip = tr("daily.expand_steps_hint", "Click to view or add items"),
+            }, labelNodes),
         }),
     }
 
@@ -180,14 +245,14 @@ local function habitRow(habit, isOffDay, uiState, actions)
         items[#items + 1] = ui.row({
             gap = 2,
             align = "center",
-            fill = "primary/0.16",
+            fill = STREAK_AMBER_BADGE,
             radius = 6,
             paddingH = 6,
             paddingV = 1,
             tooltip = string.format("Streak: %d (Best: %d)", habit.streak, habit.bestStreak or habit.streak),
         }, {
-            ui.glyph({ name = "flame", size = 11, color = "primary" }),
-            ui.label({ text = tostring(habit.streak), fontSize = 11, fontWeight = "bold", color = "primary" }),
+            ui.glyph({ name = "flame", size = 11, color = STREAK_AMBER }),
+            ui.label({ text = tostring(habit.streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
         })
     end
 
@@ -213,16 +278,93 @@ local function habitRow(habit, isOffDay, uiState, actions)
         end,
     })
 
-    return ui.row({
-        key = "hab-row-" .. habit.id,
+    local cardChildren = {
+        ui.row({ gap = 4, align = "center" }, items),
+    }
+
+    if expanded then
+        local stepRows = {}
+        for _, stp in ipairs(habit.steps or {}) do
+            local sDone = stp.done == true
+            stepRows[#stepRows + 1] = ui.row({
+                key = "hstep-" .. stp.id .. (sDone and "-on" or ""),
+                gap = 6,
+                align = "center",
+                paddingH = 4,
+                paddingV = 2,
+                radius = 6,
+                fill = sDone and DONE_GREEN_FILL or "on_surface/0",
+            }, {
+                ui.column({
+                    key = "hstep-chk-" .. stp.id .. (sDone and "-on" or ""),
+                    width = 20,
+                    height = 20,
+                    radius = 5,
+                    align = "center",
+                    justify = "center",
+                    onClick = function()
+                        actions.toggleHabitStep(habit.id, stp.id)
+                    end,
+                }, {
+                    ui.glyph({
+                        name = sDone and "square-check" or "square",
+                        size = 14,
+                        color = sDone and DONE_GREEN or "on_surface_variant",
+                    }),
+                }),
+                ui.label({
+                    text = stp.title,
+                    fontSize = 12,
+                    color = sDone and "on_surface_variant" or "on_surface",
+                    opacity = sDone and 0.72 or 0.95,
+                    maxWidth = 235,
+                    maxLines = 1,
+                    flexGrow = 1,
+                }),
+                ui.button({
+                    glyph = "close",
+                    variant = "ghost",
+                    controlSize = "sm",
+                    opacity = 0.45,
+                    tooltip = tr("common.delete"),
+                    onClick = function()
+                        actions.deleteHabitStep(habit.id, stp.id)
+                    end,
+                }),
+            })
+        end
+
+        stepRows[#stepRows + 1] = ui.input({
+            key = "add-hstep-" .. habit.id .. "-" .. tostring(uiState.inputRev),
+            placeholder = tr("daily.add_step_placeholder", "+ Add item..."),
+            controlSize = "sm",
+            focus = uiState.habitStepFocusId == habit.id,
+            onSubmit = function(text)
+                actions.addHabitStep(habit.id, text)
+            end,
+        })
+
+        cardChildren[#cardChildren + 1] = ui.separator()
+        cardChildren[#cardChildren + 1] = ui.column({
+            gap = 3,
+            paddingH = 6,
+            paddingV = 4,
+            align = "stretch",
+        }, stepRows)
+    end
+
+    return ui.column({
+        key = "hab-row-" .. habit.id .. (done and "-done" or "") .. (expanded and "-exp" or ""),
         gap = 4,
-        align = "center",
         paddingH = 6,
         paddingV = 4,
         radius = 8,
-        fill = habit.completedToday and "primary/0.10" or "surface_container/0.45",
+        fill = done and DONE_GREEN_FILL or "surface_container/0.45",
+        border = done and DONE_GREEN_BORDER or nil,
+        borderWidth = done and 1 or nil,
         opacity = isOffDay and 0.65 or 1,
-    }, items)
+        align = "stretch",
+    }, cardChildren)
 end
 
 local function habitsSection(data, uiState, actions)
@@ -242,7 +384,7 @@ local function habitsSection(data, uiState, actions)
     local listRows = {}
     for _, h in ipairs(activeHabits) do
         listRows[#listRows + 1] = habitDropSlot(h.id, h.id)
-        listRows[#listRows + 1] = habitRow(h, false, uiState, actions)
+        listRows[#listRows + 1] = habitRow(data, h, false, uiState, actions)
     end
     if #activeHabits > 0 then
         local tailTarget = (#offDayHabits > 0) and offDayHabits[1].id or "__end__"
@@ -277,7 +419,7 @@ local function habitsSection(data, uiState, actions)
         if uiState.showOffDayHabits then
             for _, h in ipairs(offDayHabits) do
                 listRows[#listRows + 1] = habitDropSlot("off-" .. h.id, h.id)
-                listRows[#listRows + 1] = habitRow(h, true, uiState, actions)
+                listRows[#listRows + 1] = habitRow(data, h, true, uiState, actions)
             end
             listRows[#listRows + 1] = habitDropSlot("off-end", "__end__")
         end
@@ -291,7 +433,7 @@ local function habitsSection(data, uiState, actions)
                 text = string.format("%d/%d", doneCount, totalCount),
                 fontSize = 11,
                 fontWeight = "bold",
-                color = (totalCount > 0 and doneCount == totalCount) and "primary" or "on_surface_variant",
+                color = (totalCount > 0 and doneCount == totalCount) and DONE_GREEN or "on_surface_variant",
             }),
             ui.button({
                 glyph = uiState.habitFormOpen and "close" or "plus",
@@ -327,28 +469,147 @@ local function habitsSection(data, uiState, actions)
     }, bodyChildren)
 end
 
-local function kpiBox(label, valueText, highlight)
-    return ui.column({
+local function streakCardsRow(data, hm)
+    local cur = hm.currentStreak or 0
+    local best = hm.bestStreak or 0
+    local todayBucket = data.activity and data.activity[hm.todayKey]
+    local activeToday = type(todayBucket) == "table" and type(todayBucket.entries) == "table" and #todayBucket.entries > 0
+    local isRecord = cur > 0 and cur >= best
+
+    local curVal = string.format("%d %s", cur, cur == 1 and tr("daily.day_singular", "day") or tr("daily.day_plural", "days"))
+    local bestVal = string.format("%d %s", best, best == 1 and tr("daily.day_singular", "day") or tr("daily.day_plural", "days"))
+
+    local streakSub
+    local streakSubColor = "on_surface_variant"
+    if cur == 0 then
+        streakSub = tr("daily.streak_start", "Complete 1 item to start")
+    elseif activeToday then
+        streakSub = (isRecord and cur >= 2)
+            and tr("daily.streak_new_best", "Personal best!")
+            or tr("daily.streak_active", "Safe for today")
+        streakSubColor = DONE_GREEN
+    else
+        streakSub = tr("daily.streak_keep_alive", "Log 1 action to keep alive")
+        streakSubColor = STREAK_AMBER
+    end
+
+    local bestSub
+    local bestSubColor = "on_surface_variant"
+    if best == 0 then
+        bestSub = tr("daily.best_none", "No record yet")
+    elseif isRecord then
+        bestSub = activeToday
+            and tr("daily.best_leading", "All-time high")
+            or tr("daily.best_tied", "Matched — keep going")
+        bestSubColor = activeToday and DONE_GREEN or "primary"
+    else
+        local toBeat = (best - cur) + 1
+        bestSub = string.format(tr("daily.best_to_beat", "%dd to beat"), toBeat)
+    end
+
+    local lit = cur > 0
+    local streakCard = ui.row({
         flexGrow = 1,
         align = "center",
-        paddingV = 6,
-        paddingH = 6,
-        radius = 8,
-        fill = "surface_container/0.45",
-        gap = 1,
+        gap = 10,
+        paddingH = 11,
+        paddingV = 8,
+        radius = 10,
+        fill = lit and STREAK_AMBER_FILL or "surface_container/0.45",
+        border = lit and STREAK_AMBER_BORDER or "outline_variant/0.25",
+        borderWidth = 1,
     }, {
-        ui.label({
-            text = valueText,
-            fontSize = 15,
-            fontWeight = "bold",
-            color = highlight and "primary" or "on_surface",
+        ui.column({
+            width = 34,
+            height = 34,
+            radius = 9,
+            align = "center",
+            justify = "center",
+            fill = lit and STREAK_AMBER_BADGE or "on_surface/0.07",
+        }, {
+            ui.glyph({
+                name = "flame",
+                size = 18,
+                color = lit and STREAK_AMBER or "on_surface_variant",
+            }),
         }),
-        ui.label({
-            text = label,
-            fontSize = 10,
-            color = "on_surface_variant",
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.row({ align = "center", gap = 6 }, {
+                ui.label({
+                    text = curVal,
+                    fontSize = 16,
+                    fontWeight = "bold",
+                    color = lit and STREAK_AMBER or "on_surface",
+                }),
+                ui.label({
+                    text = tr("daily.kpi_streak"),
+                    fontSize = 10,
+                    fontWeight = "bold",
+                    color = "on_surface_variant",
+                    opacity = 0.78,
+                }),
+            }),
+            ui.label({
+                text = streakSub,
+                fontSize = 10,
+                color = streakSubColor,
+                maxLines = 1,
+            }),
         }),
     })
+
+    local hasBest = best > 0
+    local bestCard = ui.row({
+        flexGrow = 1,
+        align = "center",
+        gap = 10,
+        paddingH = 11,
+        paddingV = 8,
+        radius = 10,
+        fill = hasBest and "primary/0.09" or "surface_container/0.45",
+        border = hasBest and "primary/0.30" or "outline_variant/0.25",
+        borderWidth = 1,
+    }, {
+        ui.column({
+            width = 34,
+            height = 34,
+            radius = 9,
+            align = "center",
+            justify = "center",
+            fill = hasBest and "primary/0.18" or "on_surface/0.07",
+        }, {
+            ui.glyph({
+                name = "trophy",
+                size = 17,
+                color = hasBest and "primary" or "on_surface_variant",
+            }),
+        }),
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.row({ align = "center", gap = 6 }, {
+                ui.label({
+                    text = bestVal,
+                    fontSize = 16,
+                    fontWeight = "bold",
+                    color = hasBest and "primary" or "on_surface",
+                }),
+                ui.label({
+                    text = tr("daily.kpi_best"),
+                    fontSize = 10,
+                    fontWeight = "bold",
+                    color = "on_surface_variant",
+                    opacity = 0.78,
+                }),
+            }),
+            ui.label({
+                text = bestSub,
+                fontSize = 10,
+                color = bestSubColor,
+                maxLines = 1,
+            }),
+        }),
+    })
+
+    return ui.row({ gap = 8 }, { streakCard, bestCard })
 end
 
 local function heatmapCard(data, uiState, actions)
@@ -453,10 +714,7 @@ local function heatmapCard(data, uiState, actions)
             ui.glyph({ name = "calendar-stats", size = 15, color = "primary" }),
             ui.label({ text = tr("daily.heatmap_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
         }),
-        ui.row({ gap = 6 }, {
-            kpiBox(tr("daily.kpi_streak"), tostring(hm.currentStreak) .. "d", hm.currentStreak > 0),
-            kpiBox(tr("daily.kpi_best"), tostring(hm.bestStreak) .. "d", false),
-        }),
+        streakCardsRow(data, hm),
         ui.column({ gap = CELL_GAP, align = "center" }, gridRows),
         ui.row({ align = "center", gap = 4 }, {
             ui.label({ text = tr("daily.click_day_hint"), fontSize = 10, color = "on_surface_variant", flexGrow = 1 }),
