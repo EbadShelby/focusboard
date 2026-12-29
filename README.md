@@ -33,7 +33,7 @@ noctalia msg panel-toggle ebadshelby/focusboard:panel
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `wip_limit` | `int` | `3` | Soft task limit on `DOING` before highlighting the counter (`0` disables). |
-| `auto_archive_done` | `select` | `midnight` | Automatically move completed tasks from `DONE` into Heatmap history: `midnight`, `week` (7 days), or `manual`. |
+| `auto_archive_done` | `select` | `week` | Automatically move completed tasks from `DONE` into Heatmap history: `week` (7 days), `midnight`, or `manual`. |
 | `confirm_delete` | `bool` | `true` | Require a second confirmation tap before deleting tasks, habits, tags, or boards. |
 | `bar_display` *(widget)* | `select` | `counts` | Bar capsule display mode: `counts` (`active · daily`), `doing` (top active task), or `icon` (icon only). |
 

@@ -319,6 +319,7 @@ function Model.newState()
         showHabitItems = true,
         showBarCount = true,
         completionSound = true,
+        autoArchiveDone = "week",
         boards = {
             { id = "board_default", name = "FocusBoard" },
         },
@@ -393,6 +394,10 @@ function Model.ensureSchema(raw, strict)
             st.completionSound = true
             migrated = true
         end
+        if st.autoArchiveDone ~= "week" and st.autoArchiveDone ~= "midnight" and st.autoArchiveDone ~= "manual" then
+            st.autoArchiveDone = "week"
+            migrated = true
+        end
         local activeOk = false
         for _, b in ipairs(st.boards) do
             if type(b) == "table" and b.id == st.activeBoardId then
@@ -437,6 +442,10 @@ function Model.ensureSchema(raw, strict)
     end
     if type(st.completionSound) ~= "boolean" then
         st.completionSound = true
+        migrated = true
+    end
+    if st.autoArchiveDone ~= "week" and st.autoArchiveDone ~= "midnight" and st.autoArchiveDone ~= "manual" then
+        st.autoArchiveDone = "week"
         migrated = true
     end
 
@@ -1865,7 +1874,7 @@ function Model.checkMidnightRollover(state, opts)
     end
 
     opts = opts or {}
-    local archiveMode = opts.autoArchive or "midnight"
+    local archiveMode = opts.autoArchive or "week"
 
     for _, h in ipairs(state.habits) do
         h.completedToday = false

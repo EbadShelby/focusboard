@@ -121,6 +121,19 @@ local function preferencesCard(data, actions)
         })
     end
 
+    local archiveMode = data.autoArchiveDone or "week"
+    local archiveIdx = 0
+    if archiveMode == "midnight" then
+        archiveIdx = 1
+    elseif archiveMode == "manual" then
+        archiveIdx = 2
+    end
+    local archiveOpts = {
+        tr("manage.archive_week", "Every week"),
+        tr("manage.archive_daily", "Daily"),
+        tr("manage.archive_off", "Off"),
+    }
+
     return ui.column({
         gap = 8,
         padding = 10,
@@ -154,6 +167,29 @@ local function preferencesCard(data, actions)
             data.completionSound ~= false,
             actions.setCompletionSound
         ),
+        ui.row({ gap = 8, align = "center" }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({
+                    text = tr("manage.auto_archive_label", "Auto-clear DONE tasks"),
+                    fontSize = 12,
+                    fontWeight = "medium",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = tr("manage.auto_archive_hint", "Move old DONE tasks off the board into Heatmap history."),
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                    maxWidth = 260,
+                }),
+            }),
+            ui.select({
+                key = "pref-auto-archive-" .. tostring(archiveMode),
+                options = archiveOpts,
+                selectedIndex = archiveIdx,
+                width = 130,
+                onChange = actions.setAutoArchiveDone,
+            }),
+        }),
     })
 end
 

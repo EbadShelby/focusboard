@@ -23,7 +23,7 @@ key = "auto_archive_done"
 type = "select"
 label_key = "settings.auto_archive_done.label"
 description_key = "settings.auto_archive_done.description"
-default = "midnight"
+default = "week"
 options = [
   { value = "midnight", label_key = "settings.auto_archive_done.midnight" },
   { value = "week", label_key = "settings.auto_archive_done.week" },

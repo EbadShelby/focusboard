@@ -8,10 +8,10 @@ local PANEL_ID = "ebadshelby/focusboard:panel"
 local cachedState = nil
 local cachedRev = -1
 
-local function rolloverOpts()
-    local archiveMode = noctalia.getConfig("auto_archive_done")
+local function rolloverOpts(state)
+    local archiveMode = (state and state.autoArchiveDone) or noctalia.getConfig("auto_archive_done")
     if archiveMode ~= "midnight" and archiveMode ~= "week" and archiveMode ~= "manual" then
-        archiveMode = "midnight"
+        archiveMode = "week"
     end
     return {
         autoArchive = archiveMode,
@@ -29,8 +29,8 @@ local function loadStateIfChanged(force)
 end
 
 local function syncAndCheckRollover(forceReload)
-    local opts = rolloverOpts()
     local state = loadStateIfChanged(forceReload)
+    local opts = rolloverOpts(state)
     local rolled = Model.checkMidnightRollover(state, opts)
     local dueCards = Model.checkDueNotifications(state)
     if rolled or #dueCards > 0 then
@@ -80,7 +80,6 @@ local function parseAddPayload(payload)
 end
 
 function onIpc(event, payload)
-    local opts = rolloverOpts()
     if event == "toggle" then
         noctalia.togglePanel(PANEL_ID)
     elseif event == "toggle-daily" then
@@ -93,7 +92,7 @@ function onIpc(event, payload)
         end
         local addedTitle, colName = nil, nil
         Storage.mutate(function(state)
-            Model.checkMidnightRollover(state, opts)
+            Model.checkMidnightRollover(state, rolloverOpts(state))
             local col = (colSpec ~= "" and Model.findColumnByName(state, colSpec))
                 or Model.findColumnByRole(state, "normal")
                 or state.columns[1]
@@ -122,7 +121,7 @@ function onIpc(event, payload)
         end
         local doneTitle = nil
         Storage.mutate(function(state)
-            Model.checkMidnightRollover(state, opts)
+            Model.checkMidnightRollover(state, rolloverOpts(state))
             local doneCol = Model.findColumnByRole(state, "done")
             if not doneCol then
                 return
@@ -145,7 +144,7 @@ function onIpc(event, payload)
     elseif event == "habit" and type(payload) == "string" then
         local toggledTitle, toggledState = nil, false
         Storage.mutate(function(state)
-            Model.checkMidnightRollover(state, opts)
+            Model.checkMidnightRollover(state, rolloverOpts(state))
             local h = Model.findHabitByQuery(state, payload)
             if h then
                 Model.toggleHabit(state, h.id)
@@ -172,7 +171,7 @@ function onIpc(event, payload)
     elseif event == "reset-daily" then
         Storage.mutate(function(state)
             state.lastDate = "1970-01-01"
-            Model.checkMidnightRollover(state, opts)
+            Model.checkMidnightRollover(state, rolloverOpts(state))
         end)
         cachedState = nil
         cachedRev = -1

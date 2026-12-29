@@ -64,7 +64,7 @@ local uiState = {
 
     -- Cached settings
     defaultWip = 3,
-    autoArchive = "midnight",
+    autoArchive = "week",
     confirmDelete = true,
 }
 
@@ -83,15 +83,19 @@ local function readSettings()
     uiState.defaultWip = (wip ~= nil) and math.max(0, math.min(20, math.floor(wip))) or 3
 
     local arch = noctalia.getConfig("auto_archive_done")
-    uiState.autoArchive = (arch == "midnight" or arch == "week" or arch == "manual") and arch or "midnight"
+    uiState.autoArchive = (arch == "midnight" or arch == "week" or arch == "manual") and arch or "week"
 
     uiState.confirmDelete = noctalia.getConfig("confirm_delete") ~= false
     closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
 end
 
 local function rolloverOpts()
+    local mode = (data and data.autoArchiveDone) or uiState.autoArchive or "week"
+    if mode ~= "midnight" and mode ~= "week" and mode ~= "manual" then
+        mode = "week"
+    end
     return {
-        autoArchive = uiState.autoArchive,
+        autoArchive = mode,
     }
 end
 
@@ -883,6 +887,19 @@ function actions.setCompletionSound(enabled)
     data.completionSound = (enabled == true)
     if data.completionSound then
         Storage.preloadDoneSound()
+    end
+    persist()
+    render()
+end
+
+function actions.setAutoArchiveDone(pos)
+    local idx = tonumber(pos) or 0
+    if idx == 1 then
+        data.autoArchiveDone = "midnight"
+    elseif idx == 2 then
+        data.autoArchiveDone = "manual"
+    else
+        data.autoArchiveDone = "week"
     end
     persist()
     render()
