@@ -664,11 +664,8 @@ local function heatmapCard(data, uiState, actions)
                 local dateKey = cell.dateKey
                 local borderColor = nil
                 local borderW = nil
-                if isSelected then
+                if isSelected and not cell.isToday then
                     borderColor = "on_surface"
-                    borderW = 1.5
-                elseif cell.isToday then
-                    borderColor = "primary"
                     borderW = 1
                 end
                 rowCells[#rowCells + 1] = ui.column({
