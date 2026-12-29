@@ -256,7 +256,7 @@ local function subtasksPanel(card, uiState, actions)
                 end,
             }),
             ui.label({
-                text = string.format("%d–%d of %d", startIdx, endIdx, totalCount),
+                text = string.format(tr("detail.subtasks_range", "%d–%d of %d"), startIdx, endIdx, totalCount),
                 fontSize = 11,
                 color = "on_surface_variant",
                 flexGrow = 1,

@@ -216,7 +216,7 @@ local function inlineSubtasksList(card, actions, textW)
     if hidden > 0 then
         rows[#rows + 1] = ui.row({ paddingH = 6 }, {
             ui.label({
-                text = string.format("+%d more in task detail", hidden),
+                text = string.format(tr("board.more_subtasks_detail", "+%d more in task detail"), hidden),
                 fontSize = 11,
                 color = "on_surface_variant",
                 opacity = 0.65,
@@ -263,6 +263,40 @@ local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
         bodyNodes[#bodyNodes + 1] = meta
     end
 
+    local progressNode = nil
+    if column.role == "doing" then
+        local subDone, subTotal = Model.subtaskProgress(card)
+        if subTotal > 0 then
+            local allSubDone = subDone == subTotal
+            local pct = subDone > 0 and math.max(2, math.min(100, math.floor((subDone / subTotal) * 100 + 0.5))) or 0
+            local trackChildren = {}
+            if pct > 0 then
+                trackChildren[#trackChildren + 1] = ui.box({
+                    flexGrow = pct,
+                    height = 3,
+                    radius = 2,
+                    fill = allSubDone and DONE_GREEN or "primary",
+                })
+            end
+            if pct < 100 then
+                trackChildren[#trackChildren + 1] = ui.box({
+                    flexGrow = 100 - pct,
+                    height = 3,
+                    fill = "on_surface/0",
+                })
+            end
+            progressNode = ui.column({ paddingH = CARD_PADDING, align = "stretch" }, {
+                ui.row({
+                    height = 3,
+                    radius = 2,
+                    fill = "on_surface/0.10",
+                    align = "center",
+                }, trackChildren),
+                ui.box({ height = 8, fill = "on_surface/0" }),
+            })
+        end
+    end
+
     local cardFill = "surface_container/0.55"
     local cardBorder = "outline_variant/0.35"
 
@@ -278,10 +312,17 @@ local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
             actions.openCard(card.id)
         end,
     }, {
-        ui.column({ gap = 5, padding = CARD_PADDING }, bodyNodes),
+        ui.column({
+            gap = 5,
+            paddingH = CARD_PADDING,
+            paddingV = progressNode and 8 or CARD_PADDING,
+        }, bodyNodes),
     })
 
     local cardChildren = { dragPart }
+    if progressNode then
+        cardChildren[#cardChildren + 1] = progressNode
+    end
     if allowInlineSubs and data.showSubtasksOnBoard ~= false and not isDone then
         if card.subtasksExternal then
             Storage.ensureCardSubtasks(card)
