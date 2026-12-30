@@ -162,13 +162,22 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
         titleMeta[#titleMeta + 1] = sched
     end
 
+    local hasStreak = (habit.streak or 0) > 0
+    local titleMaxW = 208
+    if hasStreak then
+        titleMaxW -= 42
+    end
+    if stepTotal > 0 then
+        titleMaxW -= 36
+    end
+
     local titleRowNodes = {
         ui.label({
             text = habit.title,
             fontSize = 13,
             color = (done or isOffDay) and "on_surface_variant" or "on_surface",
-            maxWidth = stepTotal > 0 and 132 or 168,
-            maxLines = 1,
+            maxWidth = titleMaxW,
+            maxLines = 2,
         }),
     }
     if stepTotal > 0 then
@@ -318,7 +327,7 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
                     color = sDone and "on_surface_variant" or "on_surface",
                     opacity = sDone and 0.72 or 0.95,
                     maxWidth = 235,
-                    maxLines = 1,
+                    maxLines = 2,
                     flexGrow = 1,
                 }),
                 ui.button({
