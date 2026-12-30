@@ -22,14 +22,17 @@ function Heatmap.dayEntries(state, dateKey)
     return out, score
 end
 
-function Heatmap.scoreToLevel(score)
+function Heatmap.scoreToLevel(score, target)
     if score <= 0 then
         return 0
-    elseif score <= 2 then
+    end
+    local cap = math.max(8, tonumber(target) or 8)
+    local ratio = score / cap
+    if ratio <= 0.25 then
         return 1
-    elseif score <= 4 then
+    elseif ratio <= 0.55 then
         return 2
-    elseif score <= 7 then
+    elseif ratio <= 0.90 then
         return 3
     else
         return 4
@@ -77,6 +80,17 @@ function Heatmap.build(state, numWeeks)
     local startMon = thisWeekMon - ((weeksCount - 1) * 7 * 86400)
     local sevenDaysCutoff = todayNoon - (6 * 86400)
 
+    -- Precompute scheduled daily habit items per ISO weekday (1=Mon..7=Sun) for adaptive heatmap intensity
+    local scheduledByDay = { 0, 0, 0, 0, 0, 0, 0 }
+    for _, h in ipairs((state and state.habits) or {}) do
+        local itemCount = (type(h.steps) == "table" and #h.steps > 0) and #h.steps or 1
+        for iso = 1, 7 do
+            if Model.isHabitActiveOnDay(h, iso) then
+                scheduledByDay[iso] += itemCount
+            end
+        end
+    end
+
     local weeks = {}
     local activeDays = 0
     local weekActions = 0
@@ -108,7 +122,8 @@ function Heatmap.build(state, numWeeks)
                         weekActions += count
                     end
                 end
-                level = Heatmap.scoreToLevel(score)
+                local dayTarget = math.max(8, (scheduledByDay[d + 1] or 0) + 4)
+                level = Heatmap.scoreToLevel(score, dayTarget)
             end
 
             if d == 0 then

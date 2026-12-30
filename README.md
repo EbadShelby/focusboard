@@ -71,4 +71,4 @@ noctalia msg plugin ebadshelby/focusboard:engine all reset-daily
 - **Network access:** None. All state is stored locally.
 - **Files written:** Persists board/habit/activity data atomically to `state.json` (plus per-card `sub_<cardId>.json` sidecar files when total subtasks exceed 250, and `state.pre_import.json` before importing a backup) inside `noctalia.pluginDataDir()`. Exported backups are written only to the user-chosen path.
 - **Spawned processes:** None.
-- **Heatmap weighting:** Daily habit = `1`, Subtask = `1`, Completed task = `2`. Undoing a habit/subtask or moving a task back out of `DONE` removes that activity entry cleanly.
+- **Heatmap weighting:** Daily habit / item = `1`, Subtask = `1`, Completed task = `2`. Intensity levels scale dynamically to your scheduled daily habits + board completions (minimum target `8`). Undoing a habit/subtask or moving a task back out of `DONE` removes that activity entry cleanly.
