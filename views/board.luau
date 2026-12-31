@@ -164,24 +164,26 @@ local function inlineSubtasksList(card, actions, textW)
         return nil
     end
 
-    -- For large checklists (> MAX_INLINE_SUBTASKS), show the next unchecked subtasks first
-    -- so users can work through long lists smoothly without crowding the board.
+    -- For large checklists (> MAX_INLINE_SUBTASKS), keep a steady 6-item sliding window
+    -- anchored 1 item before the first unchecked subtask so just-checked items don't vanish
+    -- and the last 6 items always stay visible cleanly.
     local visible = {}
     if #subs <= MAX_INLINE_SUBTASKS then
         visible = subs
     else
-        for _, sub in ipairs(subs) do
-            if not sub.done then
-                visible[#visible + 1] = sub
-                if #visible >= MAX_INLINE_SUBTASKS then
-                    break
-                end
+        local firstUnchecked = nil
+        for i = 1, #subs do
+            if not subs[i].done then
+                firstUnchecked = i
+                break
             end
         end
-        if #visible == 0 then
-            for i = math.max(1, #subs - MAX_INLINE_SUBTASKS + 1), #subs do
-                visible[#visible + 1] = subs[i]
-            end
+        local maxStart = #subs - MAX_INLINE_SUBTASKS + 1
+        local startIdx = firstUnchecked
+            and math.max(1, math.min(firstUnchecked - 1, maxStart))
+            or maxStart
+        for i = startIdx, math.min(#subs, startIdx + MAX_INLINE_SUBTASKS - 1) do
+            visible[#visible + 1] = subs[i]
         end
     end
 
