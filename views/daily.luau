@@ -158,8 +158,12 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
     local done = habit.completedToday == true
     local streak = habit.streak or 0
     local ms = streak > 0 and Model.streakMilestone(streak) or nil
+    local showMasteredFlame = ms ~= nil and ms.reached == true
 
     local titleMaxW = 208
+    if showMasteredFlame then
+        titleMaxW -= 44
+    end
     if stepTotal > 0 then
         titleMaxW -= 36
     end
@@ -255,6 +259,21 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
             }, labelNodes),
         }),
     }
+
+    if showMasteredFlame then
+        items[#items + 1] = ui.row({
+            gap = 2,
+            align = "center",
+            fill = STREAK_AMBER_BADGE,
+            radius = 6,
+            paddingH = 6,
+            paddingV = 1,
+            tooltip = string.format("Streak: %dd (Best: %dd) · %s", streak, habit.bestStreak or streak, tr("daily.milestone_formed", "Habit mastered")),
+        }, {
+            ui.glyph({ name = "flame", size = 11, color = STREAK_AMBER }),
+            ui.label({ text = tostring(streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
+        })
+    end
 
     items[#items + 1] = ui.button({
         glyph = "pencil",
