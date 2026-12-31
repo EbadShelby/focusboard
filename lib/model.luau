@@ -1886,15 +1886,9 @@ function Model.dailyProgress(state)
     local todayIso = Model.isoWeekday()
     for _, h in ipairs(state.habits) do
         if Model.isHabitActiveOnDay(h, todayIso) then
-            local stepDone, stepTotal = Model.habitStepProgress(h)
-            if stepTotal > 0 then
-                done += stepDone
-                total += stepTotal
-            else
-                total += 1
-                if h.completedToday then
-                    done += 1
-                end
+            total += 1
+            if h.completedToday then
+                done += 1
             end
         end
     end
