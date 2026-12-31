@@ -469,7 +469,16 @@ local function habitsSection(data, uiState, actions)
     local bodyChildren = {
         ui.row({ align = "center", gap = 6 }, {
             ui.glyph({ name = "repeat", size = 14, color = "primary" }),
-            ui.label({ text = tr("daily.habits_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            ui.label({ text = tr("daily.habits_title"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
+            ui.button({
+                glyph = "info-circle",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = 0.5,
+                tooltip = tr("daily.milestone_guide_tooltip", "About habit milestones"),
+                onClick = actions.toggleHabitGuide,
+            }),
+            ui.spacer({ flexGrow = 1 }),
             ui.label({
                 text = string.format("%d/%d", doneCount, totalCount),
                 fontSize = 11,
@@ -491,6 +500,46 @@ local function habitsSection(data, uiState, actions)
             }),
         }),
     }
+
+    local showGuide = (data.habitGuideDismissed ~= true) or (uiState.showHabitGuide == true)
+    if showGuide then
+        bodyChildren[#bodyChildren + 1] = ui.column({
+            key = "habit-milestone-guide",
+            gap = 5,
+            paddingH = 10,
+            paddingV = 8,
+            radius = 8,
+            fill = "primary/0.09",
+            border = "primary/0.30",
+            borderWidth = 1,
+        }, {
+            ui.row({ align = "center", gap = 6 }, {
+                ui.glyph({ name = "info-circle", size = 13, color = "primary" }),
+                ui.label({
+                    text = tr("daily.milestone_guide_title", "Habit Milestones (7d → 21d → 66d)"),
+                    fontSize = 11,
+                    fontWeight = "bold",
+                    color = "primary",
+                    flexGrow = 1,
+                }),
+                ui.button({
+                    text = tr("daily.got_it", "Got it"),
+                    variant = "ghost",
+                    controlSize = "sm",
+                    onClick = actions.dismissHabitGuide,
+                }),
+            }),
+            ui.label({
+                text = tr(
+                    "daily.milestone_guide_body",
+                    "Habits take ~66 days on average to become automatic. Each habit tracks your streak through 7d (New habit) → 21d (Making progress) → 66d (In the zone → Habit mastered)."
+                ),
+                fontSize = 11,
+                color = "on_surface_variant",
+                maxWidth = LEFT_COL_WIDTH - 42,
+            }),
+        })
+    end
 
     local form = habitForm(uiState, actions)
     if form then

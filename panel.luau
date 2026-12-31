@@ -44,6 +44,7 @@ local uiState = {
     habitFormDays = { 1, 2, 3, 4, 5, 6, 7 },
     habitExpandOverrides = {},
     habitStepFocusId = nil,
+    showHabitGuide = false,
     showOffDayHabits = false,
     selectedDay = nil,
 
@@ -831,6 +832,25 @@ function actions.toggleShowOffDays()
     render()
 end
 
+function actions.dismissHabitGuide()
+    data.habitGuideDismissed = true
+    uiState.showHabitGuide = false
+    persist()
+    render()
+end
+
+function actions.toggleHabitGuide()
+    local currentlyOpen = (data.habitGuideDismissed ~= true) or (uiState.showHabitGuide == true)
+    if currentlyOpen then
+        data.habitGuideDismissed = true
+        uiState.showHabitGuide = false
+        persist()
+    else
+        uiState.showHabitGuide = true
+    end
+    render()
+end
+
 function actions.selectHeatmapDay(dateKey)
     uiState.selectedDay = dateKey
     render()
@@ -1352,6 +1372,7 @@ function onOpen(context)
     uiState.pendingDeleteKey = nil
     uiState.habitExpandOverrides = {}
     uiState.habitStepFocusId = nil
+    uiState.showHabitGuide = false
     uiState.selectedDay = Model.todayKey()
     uiState.inputRev += 1
     render()

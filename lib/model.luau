@@ -353,6 +353,7 @@ function Model.newState()
         showBarCount = true,
         completionSound = true,
         autoArchiveDone = "week",
+        habitGuideDismissed = false,
         boards = {
             { id = "board_default", name = "FocusBoard" },
         },
@@ -431,6 +432,10 @@ function Model.ensureSchema(raw, strict)
             st.autoArchiveDone = "week"
             migrated = true
         end
+        if type(st.habitGuideDismissed) ~= "boolean" then
+            st.habitGuideDismissed = false
+            migrated = true
+        end
         local activeOk = false
         for _, b in ipairs(st.boards) do
             if type(b) == "table" and b.id == st.activeBoardId then
@@ -479,6 +484,10 @@ function Model.ensureSchema(raw, strict)
     end
     if st.autoArchiveDone ~= "week" and st.autoArchiveDone ~= "midnight" and st.autoArchiveDone ~= "manual" then
         st.autoArchiveDone = "week"
+        migrated = true
+    end
+    if type(st.habitGuideDismissed) ~= "boolean" then
+        st.habitGuideDismissed = false
         migrated = true
     end
 
