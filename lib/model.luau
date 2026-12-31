@@ -166,6 +166,8 @@ function Model.formatDateTime(ts)
 end
 
 local MONTH_DAYS = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
+Model.SHORT_MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+Model.SHORT_DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
 
 function Model.daysInMonth(year, month)
     if month == 2 then
@@ -173,6 +175,37 @@ function Model.daysInMonth(year, month)
         return leap and 29 or 28
     end
     return MONTH_DAYS[month] or 31
+end
+
+-- Fast pure-Lua calendar step by +1 or -1 day (avoids hundreds of os.date/os.time syscalls in loops).
+function Model.prevCalendarDay(y, m, d)
+    d -= 1
+    if d < 1 then
+        m -= 1
+        if m < 1 then
+            m = 12
+            y -= 1
+        end
+        d = Model.daysInMonth(y, m)
+    end
+    return y, m, d
+end
+
+function Model.nextCalendarDay(y, m, d)
+    d += 1
+    if d > Model.daysInMonth(y, m) then
+        d = 1
+        m += 1
+        if m > 12 then
+            m = 1
+            y += 1
+        end
+    end
+    return y, m, d
+end
+
+function Model.formatDateKey(y, m, d)
+    return string.format("%04d-%02d-%02d", y, m, d)
 end
 
 -- Returns (label, urgency) where urgency progresses: "later" (>=24h) -> "soon" (3h..24h) -> "urgent" (<3h or overdue)
@@ -1584,12 +1617,17 @@ end
 
 -- Recompute habit streak cleanly from the activity log up to today (skipping scheduled off-days).
 function Model.recomputeHabitStreak(state, habit)
-    local todayNoon = Model.noonForTimestamp()
+    local t = os.date("*t")
+    local y, m, d = t.year, t.month, t.day
+    local iso = ((t.wday + 5) % 7) + 1 -- 1=Mon..7=Sun
+    local act = state.activity
     local sourceKey = "habit:" .. habit.id
     local stepPrefix = "hstep:" .. habit.id .. ":"
+    local stepPrefixLen = #stepPrefix
     local requiredSteps = (type(habit.steps) == "table" and #habit.steps > 0) and #habit.steps or 0
+
     local function doneOn(dayKey)
-        local bucket = state.activity and state.activity[dayKey]
+        local bucket = act and act[dayKey]
         if not bucket or type(bucket.entries) ~= "table" then
             return false
         end
@@ -1598,7 +1636,7 @@ function Model.recomputeHabitStreak(state, habit)
             if e.key == sourceKey then
                 return true
             end
-            if requiredSteps > 0 and type(e.key) == "string" and string.sub(e.key, 1, #stepPrefix) == stepPrefix then
+            if requiredSteps > 0 and type(e.key) == "string" and string.sub(e.key, 1, stepPrefixLen) == stepPrefix then
                 stepHits += 1
             end
         end
@@ -1606,18 +1644,15 @@ function Model.recomputeHabitStreak(state, habit)
     end
 
     local streak = 0
-    local todayKey = os.date("%Y-%m-%d", todayNoon)
-    local todayDone = doneOn(todayKey)
-    if todayDone then
+    if doneOn(Model.formatDateKey(y, m, d)) then
         streak = 1
     end
 
-    -- Walk backward day by day up to 365 days; off-days do not break streak.
-    for offset = 1, 365 do
-        local ts = todayNoon - (offset * 86400)
-        local dk = os.date("%Y-%m-%d", ts)
-        local iso = Model.isoWeekday(ts)
-        if doneOn(dk) then
+    -- Walk backward day by day using pure integer calendar math (zero os.date calls in loop).
+    for _ = 1, 365 do
+        y, m, d = Model.prevCalendarDay(y, m, d)
+        iso = ((iso - 2) % 7) + 1
+        if doneOn(Model.formatDateKey(y, m, d)) then
             streak += 1
         elseif Model.isHabitActiveOnDay(habit, iso) then
             break
@@ -1821,6 +1856,19 @@ function Model.findHabitByQuery(state, query)
         end
     end
     return nil
+end
+
+-- Honest science-backed habit streak milestones (7d New habit -> 21d Making progress -> 66d In the zone -> Habit mastered).
+function Model.streakMilestone(streak)
+    local cur = math.max(0, math.floor(tonumber(streak) or 0))
+    if cur < 7 then
+        return { cur = cur, target = 7, key = "week1", label = "New habit", reached = false, pct = math.floor((cur / 7) * 100 + 0.5) }
+    elseif cur < 21 then
+        return { cur = cur, target = 21, key = "building", label = "Making progress", reached = false, pct = math.floor((cur / 21) * 100 + 0.5) }
+    elseif cur < 66 then
+        return { cur = cur, target = 66, key = "forming", label = "In the zone", reached = false, pct = math.floor((cur / 66) * 100 + 0.5) }
+    end
+    return { cur = cur, target = 66, key = "formed", label = "Habit mastered", reached = true, pct = 100 }
 end
 
 function Model.dailyProgress(state)

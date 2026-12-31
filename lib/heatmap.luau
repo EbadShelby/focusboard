@@ -48,16 +48,17 @@ Heatmap.LEVEL_FILLS = {
     "primary",
 }
 
--- Fast O(streak) current streak calculation without copying/sorting entries or building the full grid.
+-- Fast O(streak) current streak calculation using pure-Lua calendar stepping (zero os.date in loop).
 function Heatmap.currentStreak(state)
     local act = state and state.activity
     if type(act) ~= "table" then
         return 0
     end
-    local todayNoon = Model.noonForTimestamp()
+    local t = os.date("*t")
+    local y, m, d = t.year, t.month, t.day
     local streak = 0
     for offset = 0, 364 do
-        local key = os.date("%Y-%m-%d", todayNoon - (offset * 86400))
+        local key = Model.formatDateKey(y, m, d)
         local bucket = act[key]
         local active = type(bucket) == "table" and type(bucket.entries) == "table" and #bucket.entries > 0
         if active then
@@ -65,6 +66,7 @@ function Heatmap.currentStreak(state)
         elseif offset > 0 then
             break
         end
+        y, m, d = Model.prevCalendarDay(y, m, d)
     end
     return streak
 end
@@ -72,23 +74,35 @@ end
 function Heatmap.build(state, numWeeks)
     local weeksCount = numWeeks or 30
     local act = (state and type(state.activity) == "table") and state.activity or {}
-    local todayNoon = Model.noonForTimestamp()
-    local todayKey = os.date("%Y-%m-%d", todayNoon)
-    local nowT = os.date("*t", todayNoon)
+    local nowT = os.date("*t")
+    local ty, tm, td = nowT.year, nowT.month, nowT.day
+    local todayKey = Model.formatDateKey(ty, tm, td)
     local monOffset = (nowT.wday + 5) % 7 -- Mon=0 .. Sun=6
-    local thisWeekMon = todayNoon - (monOffset * 86400)
-    local startMon = thisWeekMon - ((weeksCount - 1) * 7 * 86400)
-    local sevenDaysCutoff = todayNoon - (6 * 86400)
+    local totalBackToStart = monOffset + ((weeksCount - 1) * 7)
 
     -- Precompute scheduled daily habit items per ISO weekday (1=Mon..7=Sun) for adaptive heatmap intensity
     local scheduledByDay = { 0, 0, 0, 0, 0, 0, 0 }
     for _, h in ipairs((state and state.habits) or {}) do
         local itemCount = (type(h.steps) == "table" and #h.steps > 0) and #h.steps or 1
-        for iso = 1, 7 do
-            if Model.isHabitActiveOnDay(h, iso) then
+        local days = h.days
+        if type(days) == "table" and #days > 0 then
+            for i = 1, #days do
+                local iso = days[i]
+                if iso >= 1 and iso <= 7 then
+                    scheduledByDay[iso] += itemCount
+                end
+            end
+        else
+            for iso = 1, 7 do
                 scheduledByDay[iso] += itemCount
             end
         end
+    end
+
+    -- Walk backward to the Monday of the first visible week using pure integer math
+    local sy, sm, sd = ty, tm, td
+    for _ = 1, totalBackToStart do
+        sy, sm, sd = Model.prevCalendarDay(sy, sm, sd)
     end
 
     local weeks = {}
@@ -96,15 +110,18 @@ function Heatmap.build(state, numWeeks)
     local weekActions = 0
     local totalActions = 0
     local prevMonth = nil
+    local shortMonths = Model.SHORT_MONTHS
+    local shortDays = Model.SHORT_DAYS
+    local cy, cm, cd = sy, sm, sd
+    local dayIdx = 0
 
     for w = 0, weeksCount - 1 do
         local colDays = {}
         local monthLabel = ""
         for d = 0, 6 do
-            local ts = startMon + ((w * 7 + d) * 86400)
-            local key = os.date("%Y-%m-%d", ts)
-            local isFuture = ts > todayNoon
-            local isToday = key == todayKey
+            local key = Model.formatDateKey(cy, cm, cd)
+            local isFuture = dayIdx > totalBackToStart
+            local isToday = dayIdx == totalBackToStart
             local count = 0
             local score = 0
             local level = -1
@@ -118,7 +135,7 @@ function Heatmap.build(state, numWeeks)
                     end
                     activeDays += 1
                     totalActions += count
-                    if ts >= sevenDaysCutoff then
+                    if dayIdx >= (totalBackToStart - 6) then
                         weekActions += count
                     end
                 end
@@ -126,22 +143,22 @@ function Heatmap.build(state, numWeeks)
                 level = Heatmap.scoreToLevel(score, dayTarget)
             end
 
+            local monStr = shortMonths[cm] or ""
             if d == 0 then
-                local m = os.date("%b", ts)
-                if m ~= prevMonth then
-                    monthLabel = m
-                    prevMonth = m
+                if monStr ~= prevMonth then
+                    monthLabel = monStr
+                    prevMonth = monStr
                 end
             end
 
             local tooltip
             if isFuture then
-                tooltip = os.date("%b %d, %Y", ts)
+                tooltip = string.format("%s %02d, %d", monStr, cd, cy)
             elseif count == 0 then
-                tooltip = string.format("%s · No activity", os.date("%a, %b %d", ts))
+                tooltip = string.format("%s, %s %02d · No activity", shortDays[d + 1] or "", monStr, cd)
             else
                 local word = (count == 1) and "action" or "actions"
-                tooltip = string.format("%s · %d %s", os.date("%a, %b %d", ts), count, word)
+                tooltip = string.format("%s, %s %02d · %d %s", shortDays[d + 1] or "", monStr, cd, count, word)
             end
 
             colDays[#colDays + 1] = {
@@ -153,6 +170,8 @@ function Heatmap.build(state, numWeeks)
                 level = level,
                 tooltip = tooltip,
             }
+            cy, cm, cd = Model.nextCalendarDay(cy, cm, cd)
+            dayIdx += 1
         end
         weeks[#weeks + 1] = {
             monthLabel = monthLabel,
@@ -160,21 +179,39 @@ function Heatmap.build(state, numWeeks)
         }
     end
 
-    -- Overall current streak and best streak across the last 365 days in a single pass
+    -- Compute current streak (stops at first gap) and best streak over actual active days (O(activeDays))
     local currentStreak = Heatmap.currentStreak(state)
     local bestStreak = currentStreak
     if next(act) ~= nil then
-        local run = 0
-        for offset = 364, 0, -1 do
-            local key = os.date("%Y-%m-%d", todayNoon - (offset * 86400))
-            local bucket = act[key]
-            if type(bucket) == "table" and type(bucket.entries) == "table" and #bucket.entries > 0 then
-                run += 1
-                if run > bestStreak then
-                    bestStreak = run
+        local activeKeys = {}
+        for k, bucket in pairs(act) do
+            if type(k) == "string" and type(bucket) == "table" and type(bucket.entries) == "table" and #bucket.entries > 0 then
+                activeKeys[#activeKeys + 1] = k
+            end
+        end
+        if #activeKeys > bestStreak then
+            table.sort(activeKeys)
+            local run = 1
+            local prevY, prevM, prevD = nil, nil, nil
+            for i = 1, #activeKeys do
+                local ys, ms, ds = string.match(activeKeys[i], "^(%d%d%d%d)-(%d%d)-(%d%d)$")
+                local y, m, d = tonumber(ys), tonumber(ms), tonumber(ds)
+                if y and m and d then
+                    if prevY then
+                        local ny, nm, nd = Model.nextCalendarDay(prevY, prevM, prevD)
+                        if ny == y and nm == m and nd == d then
+                            run += 1
+                        else
+                            run = 1
+                        end
+                    else
+                        run = 1
+                    end
+                    if run > bestStreak then
+                        bestStreak = run
+                    end
+                    prevY, prevM, prevD = y, m, d
                 end
-            else
-                run = 0
             end
         end
     end

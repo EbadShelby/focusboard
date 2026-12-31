@@ -156,13 +156,10 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
     local stepDone, stepTotal = Model.habitStepProgress(habit)
     local expanded = isHabitExpanded(data, habit, isOffDay, uiState)
     local done = habit.completedToday == true
+    local streak = habit.streak or 0
+    local hasStreak = streak > 0
+    local ms = hasStreak and Model.streakMilestone(streak) or nil
 
-    local titleMeta = {}
-    if showSched then
-        titleMeta[#titleMeta + 1] = sched
-    end
-
-    local hasStreak = (habit.streak or 0) > 0
     local titleMaxW = 208
     if hasStreak then
         titleMaxW -= 42
@@ -199,15 +196,28 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
         })
     end
 
+    local subParts = {}
+    if ms then
+        local msName = tr("daily.milestone_" .. ms.key, ms.label)
+        if ms.reached then
+            subParts[#subParts + 1] = msName .. " ✓"
+        else
+            subParts[#subParts + 1] = string.format("%d/%dd · %s", ms.cur, ms.target, msName)
+        end
+    end
+    if showSched then
+        subParts[#subParts + 1] = sched
+    end
+
     local labelNodes = {
         ui.row({ gap = 5, align = "center" }, titleRowNodes),
     }
-    if #titleMeta > 0 then
+    if #subParts > 0 then
         labelNodes[#labelNodes + 1] = ui.label({
-            text = table.concat(titleMeta, " · "),
+            text = table.concat(subParts, " · "),
             fontSize = 10,
-            color = "on_surface_variant",
-            opacity = 0.7,
+            color = (ms and ms.reached) and DONE_GREEN or "on_surface_variant",
+            opacity = 0.78,
         })
     end
 
@@ -250,7 +260,11 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
         }),
     }
 
-    if (habit.streak or 0) > 0 then
+    if hasStreak then
+        local msName = tr("daily.milestone_" .. ms.key, ms.label)
+        local tip = ms.reached
+            and string.format("Streak: %dd (Best: %dd) · %s (7d → 21d → 66d)", streak, habit.bestStreak or streak, msName)
+            or string.format("Streak: %dd (Best: %dd) · %d/%dd %s (7d → 21d → 66d)", streak, habit.bestStreak or streak, ms.cur, ms.target, msName)
         items[#items + 1] = ui.row({
             gap = 2,
             align = "center",
@@ -258,10 +272,10 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
             radius = 6,
             paddingH = 6,
             paddingV = 1,
-            tooltip = string.format("Streak: %d (Best: %d)", habit.streak, habit.bestStreak or habit.streak),
+            tooltip = tip,
         }, {
             ui.glyph({ name = "flame", size = 11, color = STREAK_AMBER }),
-            ui.label({ text = tostring(habit.streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
+            ui.label({ text = tostring(streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
         })
     end
 
@@ -290,6 +304,24 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
     local cardChildren = {
         ui.row({ gap = 4, align = "center" }, items),
     }
+
+    -- Subtle 2px per-habit milestone progress bar (7d Spark -> 21d Rhythm -> 66d Automatic)
+    if ms and not isOffDay then
+        local barPct = math.max(4, math.min(100, ms.pct))
+        local barColor = (ms.reached or done) and DONE_GREEN or STREAK_AMBER
+        local barNodes = {
+            ui.box({ flexGrow = barPct, height = 2, radius = 1, fill = barColor }),
+        }
+        if barPct < 100 then
+            barNodes[#barNodes + 1] = ui.box({ flexGrow = 100 - barPct, height = 2, fill = "on_surface/0" })
+        end
+        cardChildren[#cardChildren + 1] = ui.column({
+            paddingH = 4,
+            align = "stretch",
+        }, {
+            ui.row({ height = 2, radius = 1, fill = "on_surface/0.09", align = "center" }, barNodes),
+        })
+    end
 
     if expanded then
         local stepRows = {}
