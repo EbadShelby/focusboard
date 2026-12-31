@@ -157,13 +157,9 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
     local expanded = isHabitExpanded(data, habit, isOffDay, uiState)
     local done = habit.completedToday == true
     local streak = habit.streak or 0
-    local hasStreak = streak > 0
-    local ms = hasStreak and Model.streakMilestone(streak) or nil
+    local ms = streak > 0 and Model.streakMilestone(streak) or nil
 
     local titleMaxW = 208
-    if hasStreak then
-        titleMaxW -= 42
-    end
     if stepTotal > 0 then
         titleMaxW -= 36
     end
@@ -259,25 +255,6 @@ local function habitRow(data, habit, isOffDay, uiState, actions)
             }, labelNodes),
         }),
     }
-
-    if hasStreak then
-        local msName = tr("daily.milestone_" .. ms.key, ms.label)
-        local tip = ms.reached
-            and string.format("Streak: %dd (Best: %dd) · %s (7d → 21d → 66d)", streak, habit.bestStreak or streak, msName)
-            or string.format("Streak: %dd (Best: %dd) · %d/%dd %s (7d → 21d → 66d)", streak, habit.bestStreak or streak, ms.cur, ms.target, msName)
-        items[#items + 1] = ui.row({
-            gap = 2,
-            align = "center",
-            fill = STREAK_AMBER_BADGE,
-            radius = 6,
-            paddingH = 6,
-            paddingV = 1,
-            tooltip = tip,
-        }, {
-            ui.glyph({ name = "flame", size = 11, color = STREAK_AMBER }),
-            ui.label({ text = tostring(streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
-        })
-    end
 
     items[#items + 1] = ui.button({
         glyph = "pencil",
